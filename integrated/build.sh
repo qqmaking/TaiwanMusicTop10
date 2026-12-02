@@ -9,13 +9,15 @@ mkdir -p "$OUT"
 mkdir -p "$RUNNER_TEMP/chart-smoke"
 javac -encoding UTF-8 -d "$RUNNER_TEMP/chart-smoke" "$OWN/app/src/main/java/tw/music/top10/ChartParser.java" "$OWN/tools/ParserSmokeTest.java"
 java -cp "$RUNNER_TEMP/chart-smoke" tw.music.top10.ParserSmokeTest
+javac -encoding UTF-8 -d "$RUNNER_TEMP/chart-smoke" "$OWN/integrated/src/ChartRegions.java" "$OWN/integrated/RegionSmokeTest.java"
+java -cp "$RUNNER_TEMP/chart-smoke" tw.music.top10.RegionSmokeTest
 python3 "$OWN/integrated/apply_overlay.py" "$UP" "$OWN"
 (
   cd "$UP"
   # Archive the exact GPL source tree used for the binary, including upstream license and modifications.
   git add -A
   git -c user.name="Taiwan Music build" -c user.email="build@example.invalid" commit -m "Integrate Taiwan daily chart and background playback"
-  git archive --format=tar.gz --prefix=TaiwanMusicTop10-1.5.0/ -o "$OUT/TaiwanMusicTop10-1.5.0-source.tar.gz" HEAD
+  git archive --format=tar.gz --prefix=TaiwanMusicTop10-1.6.0/ -o "$OUT/TaiwanMusicTop10-1.6.0-source.tar.gz" HEAD
   bash gradlew --no-daemon :app:assembleRelease --stacktrace
 )
 mapfile -t candidates < <(find "$UP/app/build/outputs/apk/release" -maxdepth 1 -type f -name '*.apk')
@@ -31,13 +33,13 @@ if [[ -n "${MUSIC_KEYSTORE_B64:-}" && -n "${MUSIC_STORE_PASSWORD:-}" ]]; then
   printf '%s' "$MUSIC_KEYSTORE_B64" | base64 --decode > "$TMP/key.p12"
   ALIAS="${MUSIC_KEY_ALIAS:-taiwanmusic}"
   export MUSIC_KEY_PASSWORD="${MUSIC_KEY_PASSWORD:-$MUSIC_STORE_PASSWORD}"
-  APK="$OUT/TaiwanMusicTop10-1.5.0.apk"
+  APK="$OUT/TaiwanMusicTop10-1.6.0.apk"
 else
   ALIAS="taiwanmusic-test"
   export MUSIC_STORE_PASSWORD="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
   export MUSIC_KEY_PASSWORD="$MUSIC_STORE_PASSWORD"
   keytool -genkeypair -keystore "$TMP/key.p12" -storetype PKCS12 -storepass:env MUSIC_STORE_PASSWORD -keypass:env MUSIC_KEY_PASSWORD -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Taiwan Music Top 10 Test,O=Local Test,C=TW"
-  APK="$OUT/TaiwanMusicTop10-1.5.0-test.apk"
+  APK="$OUT/TaiwanMusicTop10-1.6.0-test.apk"
 fi
 "$TOOL/zipalign" -f -P 16 4 "${candidates[0]}" "$TMP/aligned.apk"
 "$TOOL/apksigner" sign --ks "$TMP/key.p12" --ks-key-alias "$ALIAS" --ks-pass env:MUSIC_STORE_PASSWORD --key-pass env:MUSIC_KEY_PASSWORD --out "$APK" "$TMP/aligned.apk"

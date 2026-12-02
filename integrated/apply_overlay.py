@@ -7,10 +7,10 @@ pin="84d7db5c1348a1a2f73c80970b977d8e1ef6a83d"
 assert subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip()==pin
 java=root/"app/src/main/java/tw/music/top10"
 java.mkdir(parents=True,exist_ok=True)
-for name in ("ChartParser.java","ChartRepository.java","ChartJob.java"):
+for name in ("ChartParser.java","ChartJob.java"):
     src=own/"app/src/main/java/tw/music/top10"/name
     (java/name).write_text("/* SPDX-License-Identifier: GPL-3.0-or-later */\n"+src.read_text(),encoding="utf-8")
-for name in ("IntegratedChartActivity.java","Ui.java"):
+for name in ("IntegratedChartActivity.java","Ui.java","ChartRegions.java","ChartRepository.java"):
     shutil.copyfile(own/"integrated/src"/name,java/name)
 manifest=root/"app/src/main/AndroidManifest.xml"
 s=manifest.read_text()
@@ -48,8 +48,8 @@ def replace_once(src,old,new):
 s=replace_once(s,'applicationId = "org.schabi.newpipe"','applicationId = "tw.music.top10"')
 s=replace_once(s,'resValue("string", "app_name", "NewPipe")','resValue("string", "app_name", "台灣音樂 TOP 10")')
 s=replace_once(s,"minSdk = 21","minSdk = 26")
-s=replace_once(s,'versionName = "0.28.8"','versionName = "1.5.0"')
-s=replace_once(s,'versionCode = System.getProperty("versionCodeOverride")?.toInt() ?: 1013','versionCode = 6')
+s=replace_once(s,'versionName = "0.28.8"','versionName = "1.6.0"')
+s=replace_once(s,'versionCode = System.getProperty("versionCodeOverride")?.toInt() ?: 1013','versionCode = 7')
 # Build an unsigned release without R8 to simplify initial compatibility validation.
 s=replace_once(s,"isMinifyEnabled = true","isMinifyEnabled = false")
 s=replace_once(s,"isShrinkResources = true","isShrinkResources = false")

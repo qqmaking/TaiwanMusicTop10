@@ -8,6 +8,12 @@ import android.Manifest;
 import android.app.Activity;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.IBinder;
+import android.content.ComponentName;
+import android.content.ServiceConnection;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.view.*;
@@ -16,6 +22,9 @@ import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.extractor.stream.StreamType;
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue;
+import org.schabi.newpipe.player.Player;
+import org.schabi.newpipe.player.PlayerService;
+import com.google.android.exoplayer2.ExoPlayer;
 import org.schabi.newpipe.util.NavigationHelper;
 import java.util.*;
 import java.util.concurrent.*;
@@ -23,11 +32,32 @@ import java.util.concurrent.*;
 public final class IntegratedChartActivity extends Activity {
     private static final int NOTIFICATION_PERMISSION = 901;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private String source=ChartParser.SOURCE;
+    private String source=ChartRegions.SOURCES[0];
     private ChartParser.Chart chart;
     private TextView status,nowPlaying;
     private LinearLayout list;
-    private Button play,refresh,tabA,tabB;
+    private Button play,refresh,pause;
+    private final Button[] tabs=new Button[ChartRegions.SOURCES.length];
+    private final Handler playerHandler=new Handler(Looper.getMainLooper());
+    private boolean activityVisible,binding;
+    private PlayerService localService;
+    private long playbackRequestedAt;
+    private final ServiceConnection playerConnection=new ServiceConnection(){
+        @Override public void onServiceConnected(ComponentName name,IBinder binder){
+            localService=binder instanceof PlayerService.LocalBinder?((PlayerService.LocalBinder)binder).getService():null;
+            updatePlaybackControls();
+        }
+        @Override public void onServiceDisconnected(ComponentName name){localService=null;updatePlaybackControls();}
+        @Override public void onBindingDied(ComponentName name){disconnectPlayer();}
+        @Override public void onNullBinding(ComponentName name){disconnectPlayer();}
+    };
+    private final Runnable playerTick=new Runnable(){
+        @Override public void run(){
+            if(!activityVisible)return;
+            connectPlayer();updatePlaybackControls();
+            playerHandler.postDelayed(this,500);
+        }
+    };
     private long request;
     private boolean loading;
     private ArrayList<StreamInfoItem> pendingQueue;
@@ -35,25 +65,29 @@ public final class IntegratedChartActivity extends Activity {
 
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
+        source=ChartRegions.initial(getPreferences(MODE_PRIVATE).getString("region",ChartRegions.SOURCES[0]));
         ChartJob.schedule(this);
         getWindow().setStatusBarColor(Ui.BG);getWindow().setNavigationBarColor(Ui.BG);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.BG);setContentView(root);Ui.insets(root);
         LinearLayout head=new LinearLayout(this);head.setOrientation(LinearLayout.VERTICAL);
         head.setPadding(dp(20),dp(16),dp(20),dp(8));root.addView(head);
-        head.addView(Ui.text(this,"TAIWAN / DAILY CHART",12,Ui.ACCENT,true));
+        head.addView(Ui.text(this,"MUSIC / DAILY CHART",12,Ui.ACCENT,true));
         head.addView(Ui.text(this,"台灣音樂 TOP 10",29,Ui.TEXT,true));
         head.addView(Ui.text(this,"一個 App · 內建背景音訊",13,Ui.MUTED,false));
-        LinearLayout tabs=new LinearLayout(this);
-        tabA=Ui.button(this,"每日熱播",true);tabB=Ui.button(this,"發燒音樂",false);
-        equal(tabs,tabA);equal(tabs,tabB);head.addView(tabs);
-        tabA.setOnClickListener(v->switchSource(ChartParser.SOURCE));
-        tabB.setOnClickListener(v->switchSource(ChartParser.TRENDING));
+        LinearLayout tabRow=new LinearLayout(this);
+        for(int i=0;i<tabs.length;i++){
+            final String region=ChartRegions.SOURCES[i];
+            tabs[i]=Ui.button(this,ChartRegions.NAMES[i],source.equals(region));
+            equal(tabRow,tabs[i]);tabs[i].setOnClickListener(v->switchSource(region));
+        }
+        head.addView(tabRow);
         status=Ui.text(this,"讀取榜單",13,Ui.MUTED,false);head.addView(status);
         LinearLayout controls=new LinearLayout(this);
         play=Ui.button(this,"▶ 播放榜單",true);refresh=Ui.button(this,"更新榜單",false);
-        equal(controls,play);equal(controls,refresh);head.addView(controls);
-        play.setOnClickListener(v->startQueue(0));refresh.setOnClickListener(v->load(true));
+        pause=Ui.button(this,"暫停",false);pause.setEnabled(false);
+        equal(controls,play);equal(controls,pause);equal(controls,refresh);head.addView(controls);
+        play.setOnClickListener(v->startQueue(0));pause.setOnClickListener(v->togglePlayback());refresh.setOnClickListener(v->load(true));
         ScrollView scroller=new ScrollView(this);list=new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);list.setPadding(dp(16),0,dp(16),0);
         scroller.addView(list);root.addView(scroller,new LinearLayout.LayoutParams(-1,0,1));
@@ -76,9 +110,10 @@ public final class IntegratedChartActivity extends Activity {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(46),1);p.setMargins(dp(3),dp(5),dp(3),dp(4));row.addView(view,p);
     }
     private void switchSource(String next){
-        if(next.equals(source))return;source=next;
-        for(Button b:new Button[]{tabA,tabB}){
-            boolean active=b==tabA?source.equals(ChartParser.SOURCE):source.equals(ChartParser.TRENDING);
+        if(next.equals(source)||!ChartRegions.valid(next))return;source=next;
+        getPreferences(MODE_PRIVATE).edit().putString("region",source).apply();
+        for(int i=0;i<tabs.length;i++){
+            boolean active=source.equals(ChartRegions.SOURCES[i]);Button b=tabs[i];
             b.setBackground(Ui.rounded(active?Ui.ACCENT:Ui.CARD,dp(12)));b.setTextColor(active?Ui.BG:Ui.TEXT);
         }load(false);
     }
@@ -86,7 +121,7 @@ public final class IntegratedChartActivity extends Activity {
         final long token=++request;final String current=source;
         chart=ChartRepository.cached(this,current);render();
         if(!force&&chart!=null&&System.currentTimeMillis()-chart.fetchedAt<21600000L){loading=false;refresh.setEnabled(true);return;}
-        loading=true;refresh.setEnabled(false);status.setText(chart==null?"更新中…":"更新中 · 保留既有榜單");
+        loading=true;refresh.setEnabled(false);status.setText(ChartRegions.label(current)+(chart==null?" · 更新中…":" · 更新中，保留既有榜單"));
         worker.submit(()->{
             ChartParser.Chart value=null;String error="";
             try{value=ChartRepository.refresh(getApplicationContext(),current);}catch(Exception e){error=e.getClass().getSimpleName();}
@@ -94,17 +129,17 @@ public final class IntegratedChartActivity extends Activity {
             runOnUiThread(()->{
                 if(isDestroyed()||token!=request)return;loading=false;refresh.setEnabled(true);
                 if(result!=null){chart=result;render();}
-                else{render();status.setText(chart==null?"目前無法取得榜單，請重新整理":"更新失敗 · 保留 "+chart.date+" 榜單（"+failure+"）");}
+                else{render();status.setText(ChartRegions.label(current)+(chart==null?" · 目前無法取得榜單，請重新整理":" · 更新失敗，保留 "+chart.date+" 榜單（"+failure+"）"));}
             });
         });
     }
     private void render(){
         list.removeAllViews();
-        if(chart==null){status.setText("尚無有效榜單");play.setEnabled(false);list.addView(Ui.text(this,"首次成功更新後才會顯示實際排名。",15,Ui.MUTED,false));return;}
+        if(chart==null){status.setText(ChartRegions.label(source)+" · 尚無有效榜單");play.setEnabled(false);list.addView(Ui.text(this,"首次成功更新後才會顯示實際排名。",15,Ui.MUTED,false));return;}
         int known=0;for(ChartParser.Song s:chart.songs)if(ChartParser.validId(s.videoId))known++;
         play.setEnabled(known>0);play.setText("▶ 播放 "+known+" 首");
         long age=java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(chart.date),java.time.LocalDate.now(java.time.ZoneId.of("Asia/Taipei")));
-        status.setText((age>2?"來源延遲 "+age+" 天 · ":"")+"榜單日期 "+chart.date+" · 已辨識 "+known+"/10");
+        status.setText(ChartRegions.label(source)+" · "+(age>2?"來源延遲 "+age+" 天 · ":"")+"榜單日期 "+chart.date+" · 已辨識 "+known+"/10");
         for(int i=0;i<chart.songs.size();i++){
             final int position=i;final ChartParser.Song song=chart.songs.get(i);
             LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(10),dp(12),dp(10));
@@ -141,10 +176,53 @@ public final class IntegratedChartActivity extends Activity {
     private void playItems(ArrayList<StreamInfoItem> items,int start){
         try{
             NavigationHelper.playOnBackgroundPlayer(this,new SinglePlayQueue(items,start),false);
-            nowPlaying.setText("已送至內建背景播放器 · "+items.size()+" 首 · 可由通知列切歌");
+            playbackRequestedAt=android.os.SystemClock.elapsedRealtime();
+            nowPlaying.setText("正在啟動內建背景播放器 · "+items.size()+" 首");
+            connectPlayer();
         }catch(RuntimeException e){
             nowPlaying.setText("啟動播放器失敗："+e.getClass().getSimpleName());
         }
+    }
+    // Bind to the existing service only; do not start a second player.
+    private void connectPlayer(){
+        if(!activityVisible||binding)return;
+        Intent intent=new Intent(this,PlayerService.class).setAction(PlayerService.BIND_PLAYER_HOLDER_ACTION);
+        try{binding=bindService(intent,playerConnection,0);}
+        catch(RuntimeException e){binding=false;}
+    }
+    private void disconnectPlayer(){
+        localService=null;
+        if(binding){binding=false;try{unbindService(playerConnection);}catch(IllegalArgumentException ignored){}}
+    }
+    private Player activePlayer(){return localService==null?null:localService.getPlayer();}
+    private void togglePlayback(){
+        Player player=activePlayer();
+        if(player==null||player.getPlayQueue()==null||player.getExoPlayer()==null)return;
+        try{player.playPause();updatePlaybackControls();}
+        catch(RuntimeException e){nowPlaying.setText("播放控制失敗："+e.getClass().getSimpleName());}
+    }
+    private void updatePlaybackControls(){
+        if(pause==null||nowPlaying==null)return;
+        Player player=activePlayer();
+        boolean ready=player!=null&&player.getPlayQueue()!=null&&player.getExoPlayer()!=null;
+        pause.setEnabled(ready);
+        if(!ready){
+            pause.setText("暫停");
+            if(playbackRequestedAt==0||android.os.SystemClock.elapsedRealtime()-playbackRequestedAt>20000L)
+                nowPlaying.setText("尚無可控制的播放佇列 · 選歌開始播放");
+            return;
+        }
+        boolean ended=player.getExoPlayer().getPlaybackState()==ExoPlayer.STATE_ENDED;
+        boolean wantsPlay=player.getPlayWhenReady()&&!ended;
+        pause.setText(wantsPlay?"Ⅱ 暫停":"▶ 繼續");
+        String state=ended?"播放完畢":player.isPlaying()?"播放中":wantsPlay?"緩衝／準備中":"已暫停";
+        nowPlaying.setText(state+" · "+(player.getPlayQueue().getIndex()+1)+"/"+player.getPlayQueue().size()+" · 通知列可切歌");
+    }
+    @Override protected void onStart(){
+        super.onStart();activityVisible=true;playerHandler.removeCallbacks(playerTick);playerHandler.post(playerTick);
+    }
+    @Override protected void onStop(){
+        activityVisible=false;playerHandler.removeCallbacks(playerTick);disconnectPlayer();super.onStop();
     }
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults);
@@ -153,5 +231,5 @@ public final class IntegratedChartActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();if(!loading&&list!=null){ChartParser.Chart cached=ChartRepository.cached(this,source);if(cached!=null&&(chart==null||cached.fetchedAt>chart.fetchedAt)){chart=cached;render();}}
     }
-    @Override protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){activityVisible=false;playerHandler.removeCallbacks(playerTick);disconnectPlayer();worker.shutdownNow();super.onDestroy();}
 }
