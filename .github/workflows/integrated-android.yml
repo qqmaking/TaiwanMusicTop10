@@ -19,19 +19,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: TeamNewPipe/NewPipe
-          ref: 8e15d04efea1285839c9e1f9fcd0792d8476770b
+          ref: 84d7db5c1348a1a2f73c80970b977d8e1ef6a83d
           path: upstream
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
-      - name: Ensure Android SDK 37 is available
+      - name: Ensure Android SDK 36 is available
         shell: bash
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          if [ ! -f "$SDK/platforms/android-37/android.jar" ]; then
+          if [ ! -f "$SDK/platforms/android-36/android.jar" ]; then
             MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
             if [ ! -x "$MANAGER" ]; then
               MANAGER="$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
@@ -40,8 +40,10 @@ jobs:
             set +o pipefail
             yes | "$MANAGER" --sdk_root="$SDK" --licenses >/dev/null
             set -o pipefail
-            "$MANAGER" --sdk_root="$SDK" 'platforms;android-37'
+            "$MANAGER" --sdk_root="$SDK" 'platforms;android-36'
           fi
+          test -s "$SDK/platforms/android-36/android.jar"
+          ls -d "$SDK"/platforms/android-*
       - name: Build integrated app from pinned upstream
         env:
           MUSIC_KEYSTORE_B64: ${{ secrets.MUSIC_KEYSTORE_B64 }}
@@ -71,4 +73,4 @@ jobs:
           gh release create "integrated-1.5.0-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" dist/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Taiwan Music Top 10 1.5.0 - integrated single APK" \
-            --notes "Modified GPLv3 distribution of NewPipe v0.29.3 with Taiwan chart UI and built-in background audio service. No nested APK or separate player installation. The matching source archive is attached. Build and signature checks completed; actual Android installation, live rankings and playback remain unverified. Test signature may require uninstalling the previous test version."
+            --notes "Modified GPLv3 distribution of NewPipe v0.28.8 with Taiwan chart UI and built-in background audio service. No nested APK or separate player installation. The matching source archive is attached. Build and signature checks completed; actual Android installation, live rankings and playback remain unverified. Test signature may require uninstalling the previous test version."

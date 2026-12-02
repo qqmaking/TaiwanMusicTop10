@@ -3,7 +3,7 @@
 import pathlib, shutil, sys, re, subprocess
 root=pathlib.Path(sys.argv[1]).resolve()
 own=pathlib.Path(sys.argv[2]).resolve()
-pin="8e15d04efea1285839c9e1f9fcd0792d8476770b"
+pin="84d7db5c1348a1a2f73c80970b977d8e1ef6a83d"
 assert subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip()==pin
 java=root/"app/src/main/java/tw/music/top10"
 java.mkdir(parents=True,exist_ok=True)
@@ -45,11 +45,11 @@ s=gradle.read_text()
 def replace_once(src,old,new):
     assert src.count(old)==1,old
     return src.replace(old,new,1)
-s=replace_once(s,"applicationId = NEWPIPE_APPLICATION_ID_OLD",'applicationId = "tw.music.top10"')
+s=replace_once(s,'applicationId = "org.schabi.newpipe"','applicationId = "tw.music.top10"')
 s=replace_once(s,'resValue("string", "app_name", "NewPipe")','resValue("string", "app_name", "台灣音樂 TOP 10")')
-s=replace_once(s,"version = release(NEWPIPE_VERSION_SDK_MIN)","version = release(26)")
-s=replace_once(s,'versionName = NEWPIPE_VERSION_NAME','versionName = "1.5.0"')
-s=replace_once(s,'versionCode = System.getProperty("versionCodeOverride")?.toInt() ?: NEWPIPE_VERSION_CODE','versionCode = 6')
+s=replace_once(s,"minSdk = 21","minSdk = 26")
+s=replace_once(s,'versionName = "0.28.8"','versionName = "1.5.0"')
+s=replace_once(s,'versionCode = System.getProperty("versionCodeOverride")?.toInt() ?: 1013','versionCode = 6')
 # Build an unsigned release without R8 to simplify initial compatibility validation.
 s=replace_once(s,"isMinifyEnabled = true","isMinifyEnabled = false")
 s=replace_once(s,"isShrinkResources = true","isShrinkResources = false")

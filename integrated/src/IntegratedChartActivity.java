@@ -1,6 +1,6 @@
 /*
  * Taiwan Music Top 10 integration. SPDX-License-Identifier: GPL-3.0-or-later
- * Modified distribution based on NewPipe v0.29.3; not an official NewPipe product.
+ * Modified distribution based on NewPipe v0.28.8; not an official NewPipe product.
  */
 package tw.music.top10;
 
@@ -66,7 +66,7 @@ public final class IntegratedChartActivity extends Activity {
         search.setOnClickListener(v->NavigationHelper.openSearch(this,ServiceList.YouTube.getServiceId(),""));
         TextView credits=Ui.text(this,"Chartex / YouTube Charts · 播放引擎源自 NewPipe (GPLv3)",11,Ui.MUTED,false);
         credits.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("開源授權與資料來源")
-            .setMessage("本 App 為 NewPipe v0.29.3 的修改版本，保留 GPLv3 授權，非官方產品。原始碼與建置方式隨 APK 發布。榜單來源為 Chartex，未辨識影片須手動搜尋。")
+            .setMessage("本 App 為 NewPipe v0.28.8 的修改版本，保留 GPLv3 授權，非官方產品。原始碼與建置方式隨 APK 發布。榜單來源為 Chartex，未辨識影片須手動搜尋。")
             .setPositiveButton("關閉",null).show());
         bottom.addView(credits);root.addView(bottom);
         load(false);
