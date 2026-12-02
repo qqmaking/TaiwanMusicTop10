@@ -73,7 +73,7 @@ public final class IntegratedChartActivity extends Activity {
         head.setPadding(dp(20),dp(16),dp(20),dp(8));root.addView(head);
         head.addView(Ui.text(this,"MUSIC / DAILY CHART",12,Ui.ACCENT,true));
         head.addView(Ui.text(this,"台灣音樂 TOP 10",29,Ui.TEXT,true));
-        head.addView(Ui.text(this,"開啟即更新四榜 · 高音質優先",13,Ui.MUTED,false));
+        head.addView(Ui.text(this,"開啟即更新四榜 · 內建背景音訊",13,Ui.MUTED,false));
         LinearLayout tabRow=new LinearLayout(this);
         for(int i=0;i<tabs.length;i++){
             final String region=ChartRegions.SOURCES[i];
@@ -93,9 +93,8 @@ public final class IntegratedChartActivity extends Activity {
         LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(LinearLayout.VERTICAL);bottom.setPadding(dp(16),dp(6),dp(16),dp(9));
         nowPlaying=Ui.text(this,"背景播放器：音樂播放後可由通知列控制",12,Ui.MUTED,false);bottom.addView(nowPlaying);
         LinearLayout more=new LinearLayout(this);
-        Button queue=Ui.button(this,"播放佇列",false),search=Ui.button(this,"搜尋音樂",false),sound=Ui.button(this,"音效",false);
-        equal(more,queue);equal(more,search);equal(more,sound);bottom.addView(more);
-        sound.setOnClickListener(v->MusicAudioEffects.showSettings(this));
+        Button queue=Ui.button(this,"播放佇列",false),search=Ui.button(this,"搜尋音樂",false);
+        equal(more,queue);equal(more,search);bottom.addView(more);
         queue.setOnClickListener(v->NavigationHelper.openPlayQueue(this));
         search.setOnClickListener(v->NavigationHelper.openSearch(this,ServiceList.YouTube.getServiceId(),""));
         TextView credits=Ui.text(this,"Chartex / YouTube Charts · 播放引擎源自 NewPipe (GPLv3)",11,Ui.MUTED,false);

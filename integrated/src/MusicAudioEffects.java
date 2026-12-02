@@ -1,75 +1,97 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package tw.music.top10;
 
-import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
-import android.content.SharedPreferences;
+import android.media.audiofx.AudioEffect;
 import android.media.audiofx.Equalizer;
-import android.os.Handler;
+import android.util.Log;
 import com.google.android.exoplayer2.ExoPlayer;
+import com.google.android.exoplayer2.MediaItem;
+import com.google.android.exoplayer2.MediaMetadata;
 import com.google.android.exoplayer2.Player;
+import com.google.android.exoplayer2.Timeline;
+import org.schabi.newpipe.extractor.stream.StreamInfo;
+import org.schabi.newpipe.player.mediaitem.MediaItemTag;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
-/** Session-scoped optional EQ; no global audio session, no positive band gains. */
-public final class MusicAudioEffects implements Player.Listener, SharedPreferences.OnSharedPreferenceChangeListener {
-    private static final String PREF="music_sound_settings", MODE="eq_mode";
-    private static final String[] LABELS={"原音（不套用 EQ）","清晰人聲","低音相對加強"};
-    private static volatile String state="尚未建立音訊工作階段";
-    private final SharedPreferences prefs;
+/** Automatically choose a conservative EQ profile on track/metadata/session changes. */
+public final class MusicAudioEffects implements Player.Listener {
     private final ExoPlayer player;
-    private final Handler handler;
     private Equalizer eq;
-    private int session;
+    private int appliedSession=-1;
+    private AutoSoundProfile.Mode appliedMode;
     private boolean closed;
+
     private MusicAudioEffects(Context context,ExoPlayer player){
         this.player=player;
-        handler=new Handler(player.getApplicationLooper());
-        prefs=context.getApplicationContext().getSharedPreferences(PREF,Context.MODE_PRIVATE);
-        player.addListener(this);prefs.registerOnSharedPreferenceChangeListener(this);
-        apply(player.getAudioSessionId());
+        player.addListener(this);
+        evaluate();
     }
     public static MusicAudioEffects attach(Context context,ExoPlayer player){
         return new MusicAudioEffects(context,player);
     }
-    public static void showSettings(Activity activity){
-        SharedPreferences prefs=activity.getSharedPreferences(PREF,Context.MODE_PRIVATE);
-        int selected=Math.max(0,Math.min(2,prefs.getInt(MODE,1)));
-        new AlertDialog.Builder(activity).setTitle("音效 · 高音質優先")
-            .setMessage("優先原始音軌與較高可用位元率。EQ 以衰減其他頻段調整音色，不額外提高音量。\n目前："+state+"\n實際支援依手機音訊硬體而定。")
-            .setSingleChoiceItems(LABELS,selected,(dialog,which)->{
-                prefs.edit().putInt(MODE,which).apply();dialog.dismiss();
-            }).setNegativeButton("關閉",null).show();
-    }
-    @Override public void onAudioSessionIdChanged(int audioSessionId){apply(audioSessionId);}
-    @Override public void onSharedPreferenceChanged(SharedPreferences preferences,String key){
-        if(MODE.equals(key))handler.post(()->{if(!closed)apply(player.getAudioSessionId());});
+    @Override public void onMediaItemTransition(MediaItem item,int reason){evaluate();}
+    @Override public void onMediaMetadataChanged(MediaMetadata metadata){evaluate();}
+    @Override public void onTimelineChanged(Timeline timeline,int reason){evaluate();}
+    @Override public void onAudioSessionIdChanged(int audioSessionId){evaluate();}
+    private void evaluate(){
+        if(closed)return;
+        AutoSoundProfile.Mode mode=AutoSoundProfile.Mode.ORIGINAL;
+        try{
+            MediaItem item=player.getCurrentMediaItem();
+            if(item!=null){
+                // Use current item's own metadata, never metadata left over from a prior song.
+                String title=item.mediaMetadata.title==null?"":item.mediaMetadata.title.toString();
+                List<String> tags=new ArrayList<>();
+                Optional<MediaItemTag> tagged=MediaItemTag.from(item);
+                if(tagged.isPresent()){
+                    MediaItemTag tag=tagged.get();
+                    if(tag.getTitle()!=null&&!tag.getTitle().isEmpty())title=tag.getTitle();
+                    Optional<StreamInfo> stream=tag.getMaybeStreamInfo();
+                    if(stream.isPresent()){
+                        List<String> values=stream.get().getTags();
+                        if(values!=null)tags.addAll(values);
+                    }
+                }
+                mode=AutoSoundProfile.choose(title,tags);
+            }
+            apply(player.getAudioSessionId(),mode);
+        }catch(RuntimeException e){
+            releaseEq();appliedMode=null;appliedSession=-1;
+            Log.d("MusicAutoEQ","Metadata or audio session unavailable; keeping original sound.");
+        }
     }
     private void releaseEq(){
-        if(eq!=null){try{eq.setEnabled(false);}catch(RuntimeException ignored){}try{eq.release();}catch(RuntimeException ignored){}eq=null;}
+        if(eq!=null){
+            try{eq.setEnabled(false);}catch(RuntimeException ignored){}
+            try{eq.release();}catch(RuntimeException ignored){}
+            eq=null;
+        }
     }
-    private void apply(int audioSessionId){
-        if(closed)return;
-        releaseEq();session=audioSessionId;
-        int mode=Math.max(0,Math.min(2,prefs.getInt(MODE,1)));
-        if(mode==0){state="原音";return;}
-        if(session<=0){state="等待音訊工作階段";return;}
+    private void apply(int session,AutoSoundProfile.Mode mode){
+        if(closed||session==appliedSession&&mode==appliedMode)return;
+        // Retain the same equalizer across songs with the same mode and audio session.
+        releaseEq();appliedSession=session;appliedMode=mode;
+        if(mode==AutoSoundProfile.Mode.ORIGINAL||session<=0)return;
         try{
             eq=new Equalizer(0,session);
             short[] range=eq.getBandLevelRange();
             for(short band=0;band<eq.getNumberOfBands();band++){
                 int hz=eq.getCenterFreq(band)/1000;
-                int mb;
-                if(mode==1)mb=hz<90?-50:hz<700?-160:hz<2000?-70:hz<7000?0:-70;
-                else mb=hz<180?0:hz<600?-60:hz<3000?-150:-120;
+                int mb=AutoSoundProfile.bandMillibels(mode,hz);
                 eq.setBandLevel(band,(short)Math.max(range[0],Math.min(Math.min(range[1],0),mb)));
             }
-            if(eq.setEnabled(true)!=android.media.audiofx.AudioEffect.SUCCESS)throw new IllegalStateException("EQ not enabled");
-            state=LABELS[mode]+"（已套用）";
-        }catch(RuntimeException e){releaseEq();state="此裝置 EQ 不可用，保留原音";}
+            if(eq.setEnabled(true)!=AudioEffect.SUCCESS)throw new IllegalStateException("EQ not enabled");
+            Log.d("MusicAutoEQ","Applied "+mode+" to current player audio session");
+        }catch(RuntimeException e){
+            releaseEq();
+            Log.d("MusicAutoEQ","Device EQ unavailable; keeping original sound.");
+        }
     }
     public void close(){
-        if(closed)return;closed=true;
-        prefs.unregisterOnSharedPreferenceChangeListener(this);
-        player.removeListener(this);releaseEq();state="尚未建立音訊工作階段";
+        if(closed)return;
+        closed=true;player.removeListener(this);releaseEq();
     }
 }

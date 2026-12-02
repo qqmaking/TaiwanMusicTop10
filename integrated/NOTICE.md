@@ -1,4 +1,4 @@
-# Taiwan Music Top 10 — integrated fork, V1.8.0
+# Taiwan Music Top 10 — integrated fork, V1.9.0
 
 This is an independent modified GPL-3.0-or-later distribution of NewPipe v0.28.8, not an official NewPipe product. Original copyright notices and license remain intact. Upstream exact revision: 84d7db5c1348a1a2f73c80970b977d8e1ef6a83d.
 Source: https://github.com/TeamNewPipe/NewPipe/tree/84d7db5c1348a1a2f73c80970b977d8e1ef6a83d
@@ -9,3 +9,5 @@ V1.6: Four independent daily regional chart caches, region validation, and in-ap
 V1.7: Refresh all four regional charts when the launcher activity enters the foreground. Use region-specific locks and independent concurrent requests, preserve last valid cache on failures, display chart and fetch dates, and test refresh request state.
 
 V1.8: Parse up to 100 contiguous source ranks, skip unidentified and duplicate video IDs, preserve original ranking, and fill ten when available. Prefer higher reported audio bitrate and provide optional session-scoped EQ with safe nonpositive gains. Preserve upstream playback and original source access limitations.
+
+V1.9: Remove manual sound controls from chart UI. Choose EQ per current media item from title and genre/tag metadata. Unknown, conflicting, classical and instrumental cases keep original sound. No microphone, external inference, recording or positive EQ gain. Audio session scoped effects follow background playback. Metadata rules are not acoustic signal analysis.
