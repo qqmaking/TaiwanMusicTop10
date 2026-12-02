@@ -31,7 +31,8 @@ import java.util.concurrent.*;
 
 public final class IntegratedChartActivity extends Activity {
     private static final int NOTIFICATION_PERMISSION = 901;
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=Executors.newFixedThreadPool(ChartRegions.SOURCES.length);
+    private final ChartRefreshState refreshState=new ChartRefreshState();
     private String source=ChartRegions.SOURCES[0];
     private ChartParser.Chart chart;
     private TextView status,nowPlaying;
@@ -58,8 +59,6 @@ public final class IntegratedChartActivity extends Activity {
             playerHandler.postDelayed(this,500);
         }
     };
-    private long request;
-    private boolean loading;
     private ArrayList<StreamInfoItem> pendingQueue;
     private int pendingIndex;
 
@@ -74,7 +73,7 @@ public final class IntegratedChartActivity extends Activity {
         head.setPadding(dp(20),dp(16),dp(20),dp(8));root.addView(head);
         head.addView(Ui.text(this,"MUSIC / DAILY CHART",12,Ui.ACCENT,true));
         head.addView(Ui.text(this,"台灣音樂 TOP 10",29,Ui.TEXT,true));
-        head.addView(Ui.text(this,"一個 App · 內建背景音訊",13,Ui.MUTED,false));
+        head.addView(Ui.text(this,"開啟即更新四榜 · 內建背景音訊",13,Ui.MUTED,false));
         LinearLayout tabRow=new LinearLayout(this);
         for(int i=0;i<tabs.length;i++){
             final String region=ChartRegions.SOURCES[i];
@@ -87,7 +86,7 @@ public final class IntegratedChartActivity extends Activity {
         play=Ui.button(this,"▶ 播放榜單",true);refresh=Ui.button(this,"更新榜單",false);
         pause=Ui.button(this,"暫停",false);pause.setEnabled(false);
         equal(controls,play);equal(controls,pause);equal(controls,refresh);head.addView(controls);
-        play.setOnClickListener(v->startQueue(0));pause.setOnClickListener(v->togglePlayback());refresh.setOnClickListener(v->load(true));
+        play.setOnClickListener(v->startQueue(0));pause.setOnClickListener(v->togglePlayback());refresh.setOnClickListener(v->refreshAll());
         ScrollView scroller=new ScrollView(this);list=new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);list.setPadding(dp(16),0,dp(16),0);
         scroller.addView(list);root.addView(scroller,new LinearLayout.LayoutParams(-1,0,1));
@@ -103,7 +102,7 @@ public final class IntegratedChartActivity extends Activity {
             .setMessage("本 App 為 NewPipe v0.28.8 的修改版本，保留 GPLv3 授權，非官方產品。原始碼與建置方式隨 APK 發布。榜單來源為 Chartex，未辨識影片須手動搜尋。")
             .setPositiveButton("關閉",null).show());
         bottom.addView(credits);root.addView(bottom);
-        load(false);
+        showCurrent();
     }
     private int dp(int n){return Ui.dp(this,n);}
     private void equal(LinearLayout row,View view){
@@ -115,31 +114,68 @@ public final class IntegratedChartActivity extends Activity {
         for(int i=0;i<tabs.length;i++){
             boolean active=source.equals(ChartRegions.SOURCES[i]);Button b=tabs[i];
             b.setBackground(Ui.rounded(active?Ui.ACCENT:Ui.CARD,dp(12)));b.setTextColor(active?Ui.BG:Ui.TEXT);
-        }load(false);
+        }
+        showCurrent();
+        if(chart==null&&!refreshState.updating(source)){refreshRegion(source);updateRefreshStatus();}
     }
-    private void load(boolean force){
-        final long token=++request;final String current=source;
-        chart=ChartRepository.cached(this,current);render();
-        if(!force&&chart!=null&&System.currentTimeMillis()-chart.fetchedAt<21600000L){loading=false;refresh.setEnabled(true);return;}
-        loading=true;refresh.setEnabled(false);status.setText(ChartRegions.label(current)+(chart==null?" · 更新中…":" · 更新中，保留既有榜單"));
+    private void showCurrent(){
+        chart=ChartRepository.cached(this,source);
+        render();
+        updateRefreshStatus();
+    }
+    private void refreshAll(){
+        // Prioritize the visible region, then refresh the other three independently.
+        refreshRegion(source);
+        for(String region:ChartRegions.SOURCES)if(!region.equals(source))refreshRegion(region);
+        updateRefreshStatus();
+    }
+    private void refreshRegion(String region){
+        if(!refreshState.begin(region))return;
+        final Context context=getApplicationContext();
         worker.submit(()->{
-            ChartParser.Chart value=null;String error="";
-            try{value=ChartRepository.refresh(getApplicationContext(),current);}catch(Exception e){error=e.getClass().getSimpleName();}
-            final ChartParser.Chart result=value;final String failure=error;
+            String error=null;
+            try{ChartRepository.refresh(context,region);}catch(Exception e){
+                error=e.getClass().getSimpleName();
+                if(e.getMessage()!=null&&!e.getMessage().isEmpty())error+=": "+e.getMessage();
+            }
+            final String failure=error;
             runOnUiThread(()->{
-                if(isDestroyed()||token!=request)return;loading=false;refresh.setEnabled(true);
-                if(result!=null){chart=result;render();}
-                else{render();status.setText(ChartRegions.label(current)+(chart==null?" · 目前無法取得榜單，請重新整理":" · 更新失敗，保留 "+chart.date+" 榜單（"+failure+"）"));}
+                if(isDestroyed()||isFinishing())return;
+                refreshState.complete(region,failure);
+                if(source.equals(region))showCurrent();
+                else updateRefreshStatus();
             });
         });
     }
+    private void updateRefreshStatus(){
+        if(status==null||refresh==null)return;
+        StringBuilder label=new StringBuilder(ChartRegions.label(source));
+        if(chart==null){label.append(" · 尚無有效榜單");}
+        else{
+            int known=0;for(ChartParser.Song song:chart.songs)if(ChartParser.validId(song.videoId))known++;
+            java.time.ZoneId zone=java.time.ZoneId.of("Asia/Taipei");
+            long age=java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(chart.date),java.time.LocalDate.now(zone));
+            if(age>2)label.append(" · 來源延遲 ").append(age).append(" 天");
+            label.append(" · 榜單 ").append(chart.date).append(" · 已辨識 ").append(known).append("/10");
+            String checked=java.time.Instant.ofEpochMilli(chart.fetchedAt).atZone(zone).format(java.time.format.DateTimeFormatter.ofPattern("MM/dd HH:mm"));
+            label.append("\n最近取得 ").append(checked);
+        }
+        if(refreshState.updating(source))label.append(" · 自動更新中");
+        else if(refreshState.error(source)!=null){
+            label.append("\n更新失敗：").append(refreshState.error(source));
+            if(chart!=null)label.append("（保留上次榜單）");
+        }
+        int pending=refreshState.pending();
+        if(pending>0)label.append("\n四榜更新中 · 剩餘 ").append(pending).append(" 個地區");
+        status.setText(label.toString());
+        refresh.setEnabled(pending==0);
+        refresh.setText(pending==0?"更新榜單":"更新中");
+    }
     private void render(){
         list.removeAllViews();
-        if(chart==null){status.setText(ChartRegions.label(source)+" · 尚無有效榜單");play.setEnabled(false);list.addView(Ui.text(this,"首次成功更新後才會顯示實際排名。",15,Ui.MUTED,false));return;}
+        if(chart==null){play.setEnabled(false);play.setText("▶ 播放榜單");list.addView(Ui.text(this,"首次成功更新後才會顯示實際排名。",15,Ui.MUTED,false));return;}
         int known=0;for(ChartParser.Song s:chart.songs)if(ChartParser.validId(s.videoId))known++;
         play.setEnabled(known>0);play.setText("▶ 播放 "+known+" 首");
-        long age=java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(chart.date),java.time.LocalDate.now(java.time.ZoneId.of("Asia/Taipei")));
-        status.setText(ChartRegions.label(source)+" · "+(age>2?"來源延遲 "+age+" 天 · ":"")+"榜單日期 "+chart.date+" · 已辨識 "+known+"/10");
         for(int i=0;i<chart.songs.size();i++){
             final int position=i;final ChartParser.Song song=chart.songs.get(i);
             LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(10),dp(12),dp(10));
@@ -220,6 +256,7 @@ public final class IntegratedChartActivity extends Activity {
     }
     @Override protected void onStart(){
         super.onStart();activityVisible=true;playerHandler.removeCallbacks(playerTick);playerHandler.post(playerTick);
+        showCurrent();refreshAll();
     }
     @Override protected void onStop(){
         activityVisible=false;playerHandler.removeCallbacks(playerTick);disconnectPlayer();super.onStop();
@@ -229,7 +266,7 @@ public final class IntegratedChartActivity extends Activity {
         if(requestCode==NOTIFICATION_PERMISSION&&pendingQueue!=null){ArrayList<StreamInfoItem> items=pendingQueue;pendingQueue=null;playItems(items,pendingIndex);}
     }
     @Override protected void onResume(){
-        super.onResume();if(!loading&&list!=null){ChartParser.Chart cached=ChartRepository.cached(this,source);if(cached!=null&&(chart==null||cached.fetchedAt>chart.fetchedAt)){chart=cached;render();}}
+        super.onResume();if(list!=null){showCurrent();}
     }
     @Override protected void onDestroy(){activityVisible=false;playerHandler.removeCallbacks(playerTick);disconnectPlayer();worker.shutdownNow();super.onDestroy();}
 }

@@ -70,7 +70,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "integrated-1.6.0-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" dist/* \
+          gh release create "integrated-1.7.0-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" dist/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Taiwan Music Top 10 1.6.0 - integrated single APK" \
-            --notes "Modified GPLv3 distribution of NewPipe v0.28.8 with Taiwan, Japan, South Korea and worldwide daily charts, an in-app pause/resume control, and built-in background audio service. No nested APK or separate player installation. The matching source archive is attached. Build and signature checks completed; actual Android installation, live rankings and playback remain unverified. Test signature may require uninstalling the previous test version."
+            --title "Taiwan Music Top 10 1.7.0 - integrated single APK" \
+            --notes "Modified GPLv3 distribution of NewPipe v0.28.8 with Taiwan, Japan, South Korea and worldwide daily charts, automatic four-region refresh on every foreground opening, an in-app pause/resume control, and built-in background audio service. No nested APK or separate player installation. The matching source archive is attached. Build and signature checks completed; actual Android installation, live rankings and playback remain unverified. Test signature may require uninstalling the previous test version."

@@ -1,7 +1,9 @@
-# Taiwan Music Top 10 — integrated fork, V1.6.0
+# Taiwan Music Top 10 — integrated fork, V1.7.0
 
 This is an independent modified GPL-3.0-or-later distribution of NewPipe v0.28.8, not an official NewPipe product. Original copyright notices and license remain intact. Upstream exact revision: 84d7db5c1348a1a2f73c80970b977d8e1ef6a83d.
 Source: https://github.com/TeamNewPipe/NewPipe/tree/84d7db5c1348a1a2f73c80970b977d8e1ef6a83d
 Modifications: add a chart launcher, daily chart job, parser/cache, own app icon, application ID tw.music.top10, app name/version, direct call to the existing player service, and packaging/verification scripts. Full corresponding modified source accompanies any integrated APK publication. Original third-party notices remain within the upstream application.
 
 V1.6: Four independent daily regional chart caches, region validation, and in-app pause/resume using the existing player service. No new bundled APK or installer permissions.
+
+V1.7: Refresh all four regional charts when the launcher activity enters the foreground. Use region-specific locks and independent concurrent requests, preserve last valid cache on failures, display chart and fetch dates, and test refresh request state.

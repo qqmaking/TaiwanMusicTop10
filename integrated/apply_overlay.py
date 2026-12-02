@@ -10,7 +10,7 @@ java.mkdir(parents=True,exist_ok=True)
 for name in ("ChartParser.java","ChartJob.java"):
     src=own/"app/src/main/java/tw/music/top10"/name
     (java/name).write_text("/* SPDX-License-Identifier: GPL-3.0-or-later */\n"+src.read_text(),encoding="utf-8")
-for name in ("IntegratedChartActivity.java","Ui.java","ChartRegions.java","ChartRepository.java"):
+for name in ("IntegratedChartActivity.java","Ui.java","ChartRegions.java","ChartRepository.java","ChartRefreshState.java"):
     shutil.copyfile(own/"integrated/src"/name,java/name)
 manifest=root/"app/src/main/AndroidManifest.xml"
 s=manifest.read_text()
@@ -48,8 +48,8 @@ def replace_once(src,old,new):
 s=replace_once(s,'applicationId = "org.schabi.newpipe"','applicationId = "tw.music.top10"')
 s=replace_once(s,'resValue("string", "app_name", "NewPipe")','resValue("string", "app_name", "台灣音樂 TOP 10")')
 s=replace_once(s,"minSdk = 21","minSdk = 26")
-s=replace_once(s,'versionName = "0.28.8"','versionName = "1.6.0"')
-s=replace_once(s,'versionCode = System.getProperty("versionCodeOverride")?.toInt() ?: 1013','versionCode = 7')
+s=replace_once(s,'versionName = "0.28.8"','versionName = "1.7.0"')
+s=replace_once(s,'versionCode = System.getProperty("versionCodeOverride")?.toInt() ?: 1013','versionCode = 8')
 # Build an unsigned release without R8 to simplify initial compatibility validation.
 s=replace_once(s,"isMinifyEnabled = true","isMinifyEnabled = false")
 s=replace_once(s,"isShrinkResources = true","isShrinkResources = false")

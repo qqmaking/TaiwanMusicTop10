@@ -11,6 +11,8 @@ import java.nio.charset.StandardCharsets;
 final class ChartRepository {
     private static final String PREF="chart_cache";
     static final String[] SOURCES=ChartRegions.SOURCES.clone();
+    private static final Object[] LOCKS=new Object[SOURCES.length];
+    static {for(int i=0;i<LOCKS.length;i++)LOCKS[i]=new Object();}
     static String label(String source){return ChartRegions.label(source)+"每日熱播音樂影片榜（Chartex）";}
     static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREF,Context.MODE_PRIVATE);}
     static ChartParser.Chart cached(Context c,String source){
@@ -21,8 +23,9 @@ final class ChartRepository {
     }
     private static String download(String source)throws IOException {
         HttpURLConnection c=(HttpURLConnection)new URL(source).openConnection();
-        c.setConnectTimeout(15000);c.setReadTimeout(15000);c.setInstanceFollowRedirects(false);
-        c.setRequestProperty("User-Agent","Mozilla/5.0 (Android) TaiwanMusicTop10/1.6");
+        c.setConnectTimeout(15000);c.setReadTimeout(15000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
+        c.setRequestProperty("Cache-Control","no-cache");
+        c.setRequestProperty("User-Agent","Mozilla/5.0 (Android) TaiwanMusicTop10/1.7");
         c.setRequestProperty("Accept","text/html,application/xhtml+xml");
         try {int status=c.getResponseCode();if(status!=200)throw new IOException("HTTP "+status);
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -30,8 +33,18 @@ final class ChartRepository {
             }
         }finally{c.disconnect();}
     }
-    static synchronized ChartParser.Chart refresh(Context c,String source)throws Exception{
-        if(!ChartRegions.valid(source))throw new IOException("Unknown chart source");
+    static ChartParser.Chart refresh(Context c,String source)throws Exception{
+        int index=ChartRegions.index(source);
+        if(index<0)throw new IOException("Unknown chart source");
+        long requestedAt=System.currentTimeMillis();
+        // Same-region jobs share a lock; different regions may fetch in parallel.
+        synchronized(LOCKS[index]){
+            ChartParser.Chart current=cached(c,source);
+            if(current!=null&&current.fetchedAt>=requestedAt)return current;
+            return fetchAndStore(c,source);
+        }
+    }
+    private static ChartParser.Chart fetchAndStore(Context c,String source)throws Exception{
         String html=download(source);
         // Reject redirects and mismatched country pages instead of caching another region.
         org.jsoup.nodes.Element heading=org.jsoup.Jsoup.parse(html).selectFirst("h1");
