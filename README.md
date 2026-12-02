@@ -1,15 +1,15 @@
-# Taiwan Music Top 10 — Brave Android V1.1
+# Taiwan Music Top 10 — Brave Android V1.2
 
-台灣每日熱播音樂影片與發燒榜前十名；資料來源為 Chartex 轉載的 YouTube Charts。手機每日背景更新，保留上次有效榜單，並用 Brave 開啟已辨識影片的 YouTube 播放清單。未辨識影片只能逐首搜尋；不會捏造影片 ID。
+台灣每日熱播音樂影片榜與發燒榜。使用 Brave 開啟已辨識的 YouTube 影片或播放清單，由 Brave 管理背景播放。
 
-## 手機使用
-1. 安裝 GitHub Actions 產出的 APK 與 Brave Android。
-2. Brave 設定 → 媒體 → 背景播放（依版本可能略有不同）。
-3. 開啟 App、更新榜單，再按 Brave 播放榜單；第一次可能需要在 Brave 按播放。
-4. Brave 負責背景播放；Android 電池限制、YouTube 或 Brave 更新可能影響效果。
+## 手機安裝
+查看 [Releases](https://github.com/qqmaking/TaiwanMusicTop10/releases) 的 APK，或從 [Actions](https://github.com/qqmaking/TaiwanMusicTop10/actions) 成功建置下載 TaiwanMusicTop10-APK artifact。
+安裝 Brave 並開啟背景播放。未辨識歌曲可手動搜尋；保留最近有效榜單。
 
-## 建置
-JDK 17、Android SDK 35、Gradle 8.11.1。執行 gradle :app:testDebugUnitTest :app:assembleDebug。
-GitHub Actions 建置檔若可寫入，會在 main push 時自動建置。首次 debug APK 為測試用途；後續正式版請設定固定簽章金鑰，切勿上傳私鑰。
-
-目前尚未驗證即時來源、真實手機的 Brave 背景播放及 APK 安裝。
+## 雲端建置
+JDK 17、Android SDK 35 / build-tools 35.0.0，執行 bash tools/build-apk.sh。
+不依賴 Gradle、Maven、Jsoup 或 JUnit，內建純 Java 解析測試。
+GitHub Actions 自動執行測試、APK 簽名驗證與預發佈。
+未配置私密固定簽章時產出 -test.apk，僅供測試，不同建置可能無法直接覆蓋。
+固定簽章可配置 GitHub Actions secrets MUSIC_KEYSTORE_B64、MUSIC_STORE_PASSWORD、MUSIC_KEY_ALIAS、MUSIC_KEY_PASSWORD。不可將私鑰上傳到公開儲存庫。
+即時來源、全部影片 ID 與實機背景播放仍需驗證。

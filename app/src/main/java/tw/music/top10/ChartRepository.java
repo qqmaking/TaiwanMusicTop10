@@ -2,9 +2,10 @@ package tw.music.top10;
 import android.content.Context;
 import android.content.SharedPreferences;
 import org.json.*;
-import org.jsoup.Jsoup;
 import java.util.*;
-import java.io.IOException;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
 
 final class ChartRepository {
     private static final String PREF="chart_cache";
@@ -17,9 +18,20 @@ final class ChartRepository {
             if(songs.size()!=10)return null; return new ChartParser.Chart(j.getString("date"),source,j.getLong("fetchedAt"),songs);
         }catch(Exception e){return null;}
     }
+    private static String download(String source)throws IOException {
+        HttpURLConnection c=(HttpURLConnection)new URL(source).openConnection();
+        c.setConnectTimeout(15000);c.setReadTimeout(15000);
+        c.setRequestProperty("User-Agent","Mozilla/5.0 (Android) TaiwanMusicTop10/1.2");
+        c.setRequestProperty("Accept","text/html,application/xhtml+xml");
+        try {int status=c.getResponseCode();if(status!=200)throw new IOException("HTTP "+status);
+            try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>5_000_000)throw new IOException("Response too large");out.write(b,0,n);}return new String(out.toByteArray(),StandardCharsets.UTF_8);
+            }
+        }finally{c.disconnect();}
+    }
     static synchronized ChartParser.Chart refresh(Context c,String source)throws Exception{
         if(!Arrays.asList(SOURCES).contains(source))throw new IOException("Unknown chart source");
-        ChartParser.Chart data=ChartParser.parse(Jsoup.connect(source).userAgent("TaiwanMusicTop10/1.0 (public chart reader)").timeout(15000).maxBodySize(5_000_000).get().outerHtml(),source,System.currentTimeMillis());
+        ChartParser.Chart data=ChartParser.parse(download(source),source,System.currentTimeMillis());
         ChartParser.Chart prev=cached(c,source);if(prev!=null&&data.date.compareTo(prev.date)<0)throw new IOException("Source returned older chart");
         JSONObject obj=new JSONObject();obj.put("date",data.date);obj.put("fetchedAt",data.fetchedAt);JSONArray arr=new JSONArray();
         for(ChartParser.Song s:data.songs){JSONObject j=new JSONObject();j.put("rank",s.rank);j.put("title",s.title);j.put("artist",s.artist);j.put("videoId",s.videoId);j.put("change",s.change);j.put("views",s.views);arr.put(j);}
