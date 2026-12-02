@@ -1,0 +1,74 @@
+name: Integrated single-APK build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'integrated/**'
+      - '.github/workflows/integrated-android.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: TeamNewPipe/NewPipe
+          ref: 8e15d04efea1285839c9e1f9fcd0792d8476770b
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Ensure Android SDK 37 is available
+        shell: bash
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          if [ ! -f "$SDK/platforms/android-37/android.jar" ]; then
+            MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+            if [ ! -x "$MANAGER" ]; then
+              MANAGER="$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
+            fi
+            test -x "$MANAGER"
+            set +o pipefail
+            yes | "$MANAGER" --sdk_root="$SDK" --licenses >/dev/null
+            set -o pipefail
+            "$MANAGER" --sdk_root="$SDK" 'platforms;android-37'
+          fi
+      - name: Build integrated app from pinned upstream
+        env:
+          MUSIC_KEYSTORE_B64: ${{ secrets.MUSIC_KEYSTORE_B64 }}
+          MUSIC_STORE_PASSWORD: ${{ secrets.MUSIC_STORE_PASSWORD }}
+          MUSIC_KEY_ALIAS: ${{ secrets.MUSIC_KEY_ALIAS }}
+          MUSIC_KEY_PASSWORD: ${{ secrets.MUSIC_KEY_PASSWORD }}
+        run: bash integrated/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TaiwanMusicTop10-integrated
+          path: integrated-dist/*
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TaiwanMusicTop10-integrated
+          path: dist
+      - name: Publish integrated APK and corresponding GPL source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "integrated-1.5.0-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" dist/* \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Taiwan Music Top 10 1.5.0 - integrated single APK" \
+            --notes "Modified GPLv3 distribution of NewPipe v0.29.3 with Taiwan chart UI and built-in background audio service. No nested APK or separate player installation. The matching source archive is attached. Build and signature checks completed; actual Android installation, live rankings and playback remain unverified. Test signature may require uninstalling the previous test version."
