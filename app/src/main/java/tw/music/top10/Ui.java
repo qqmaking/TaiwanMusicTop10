@@ -19,7 +19,7 @@ final class Ui {
  static void copy(Activity a,String text){android.content.ClipboardManager cm=(android.content.ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);if(cm!=null){cm.setPrimaryClip(ClipData.newPlainText("Taiwan Music TOP 10",text));Toast.makeText(a,"已複製",Toast.LENGTH_SHORT).show();}}
  static boolean installed(Activity a){try{a.getPackageManager().getPackageInfo(NEWPIPE,0);return true;}catch(android.content.pm.PackageManager.NameNotFoundException e){return false;}}
  static void setup(Activity a){
-  if(!installed(a)){new android.app.AlertDialog.Builder(a).setTitle("需要 NewPipe 背景播放器").setMessage("請自行安裝 NewPipe 官方版本，再將開啟連結的預設動作設為背景播放器。本 App 不會自動開啟瀏覽器。").setPositiveButton("複製官方下載網址",(d,w)->copy(a,"https://newpipe.net/#download")).setNegativeButton("取消",null).show();return;}
+  if(!installed(a)){BundledInstaller.prompt(a);return;}
   new android.app.AlertDialog.Builder(a).setTitle("背景播放設定").setMessage("在 NewPipe 設定中，將開啟連結的預設動作設為背景播放器（Background player）。首次可能出現確認畫面。").setPositiveButton("開啟 NewPipe",(d,w)->{Intent i=a.getPackageManager().getLaunchIntentForPackage(NEWPIPE);if(i!=null)a.startActivity(i);}).setNegativeButton("取消",null).show();
  }
  static boolean send(Activity a,Intent i){try{i.setPackage(NEWPIPE);a.startActivity(i);return true;}catch(ActivityNotFoundException|SecurityException e){setup(a);return false;}}

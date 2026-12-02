@@ -1,0 +1,9 @@
+NewPipe v0.29.3 — Copyright NewPipe contributors (TeamNewPipe).
+Unmodified official APK, kept as a separate application with its original signature.
+License: GNU General Public License version 3; see NewPipe-LICENSE.txt.
+Official binary: https://github.com/TeamNewPipe/NewPipe/releases/download/v0.29.3/NewPipe_v0.29.3.apk
+SHA-256: 0ab2b9b5103bd3173cb4540f9a2fe660d93a44ac17254e7d13b26d1d8f012192
+Corresponding upstream source: https://github.com/TeamNewPipe/NewPipe/tree/v0.29.3
+Source archive: https://github.com/TeamNewPipe/NewPipe/archive/refs/tags/v0.29.3.tar.gz
+Build instructions and dependent source references: https://github.com/TeamNewPipe/NewPipe/blob/v0.29.3/README.md
+This independent aggregate is not affiliated with or endorsed by TeamNewPipe.

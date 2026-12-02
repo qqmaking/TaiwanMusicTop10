@@ -21,12 +21,24 @@ ns='http://schemas.android.com/apk/res/android'
 ET.register_namespace('android',ns)
 t=ET.parse(sys.argv[1]);r=t.getroot()
 r.set('package','tw.music.top10')
-r.set('{'+ns+'}versionCode','4')
-r.set('{'+ns+'}versionName','1.3.0')
+r.set('{'+ns+'}versionCode','5')
+r.set('{'+ns+'}versionName','1.4.0')
 t.write(sys.argv[2],encoding='utf-8',xml_declaration=True)
 PY
+# Obtain exact upstream release; fail closed if download or verification fails.
+mkdir -p "$BUILD/assets"
+NEWPIPE="$BUILD/assets/NewPipe_v0.29.3.apk"
+curl --fail --location --retry 3 --connect-timeout 20 --max-time 240 \
+  --output "$NEWPIPE" "https://github.com/TeamNewPipe/NewPipe/releases/download/v0.29.3/NewPipe_v0.29.3.apk"
+printf '%s  %s\n' '0ab2b9b5103bd3173cb4540f9a2fe660d93a44ac17254e7d13b26d1d8f012192' "$NEWPIPE" | sha256sum --check
+test "$(wc -c < "$NEWPIPE")" -eq 16980865
+"$TOOLS/apksigner" verify --verbose --print-certs "$NEWPIPE"
+"$TOOLS/aapt2" dump badging "$NEWPIPE" > "$BUILD/newpipe-badging.txt"
+grep -q "package: name='org.schabi.newpipe'" "$BUILD/newpipe-badging.txt"
+cp "$ROOT/third-party/NewPipe-LICENSE.txt" "$ROOT/third-party/NewPipe-NOTICE.txt" "$BUILD/assets/"
+echo "Official bundled NewPipe APK verified."
 "$TOOLS/aapt2" compile --dir "$SRC/res" -o "$BUILD/res.zip"
-"$TOOLS/aapt2" link -o "$BUILD/unsigned.apk" -I "$ANDROID_JAR" --manifest "$BUILD/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --java "$BUILD/generated" --auto-add-overlay -R "$BUILD/res.zip"
+"$TOOLS/aapt2" link -o "$BUILD/unsigned.apk" -I "$ANDROID_JAR" --manifest "$BUILD/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --java "$BUILD/generated" --auto-add-overlay -A "$BUILD/assets" -0 apk -R "$BUILD/res.zip"
 find "$SRC/java" "$BUILD/generated" -name '*.java' -print > "$BUILD/sources.txt"
 javac -encoding UTF-8 -source 8 -target 8 -classpath "$ANDROID_JAR" -d "$BUILD/classes" @"$BUILD/sources.txt"
 jar cf "$BUILD/classes.jar" -C "$BUILD/classes" .
@@ -54,4 +66,14 @@ trap 'rm -f "$KEYSTORE"' EXIT
 "$TOOLS/zipalign" -c 4 "$APK"
 "$TOOLS/aapt2" dump badging "$APK" | head -12 || true
 (cd "$OUT"; sha256sum "$(basename "$APK")" > SHA256SUMS.txt)
+# Confirm the final signed APK actually contains the pinned original installer.
+python3 - "$APK" <<'PY'
+import sys, hashlib, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    data=z.read("assets/NewPipe_v0.29.3.apk")
+    assert len(data)==16980865, "Bundled APK missing or wrong size"
+    assert hashlib.sha256(data).hexdigest()=="0ab2b9b5103bd3173cb4540f9a2fe660d93a44ac17254e7d13b26d1d8f012192", "Bundled APK changed"
+    assert z.read("assets/NewPipe-LICENSE.txt").startswith(b"                    GNU GENERAL PUBLIC LICENSE")
+print("Final package includes verified official NewPipe APK.")
+PY
 echo "Verified APK: $APK"

@@ -1,3 +1,9 @@
-# 台灣音樂 TOP 10 V1.3
-保留每日榜單、快取及 SDK 原生建置。改用獨立的 NewPipe 播放器，不自動開啟瀏覽器。須先安裝官方 NewPipe 並將預設開啟動作設定為背景播放器。NewPipe 為非官方播放器，可能因平台限制或變更失效。播放時可能顯示播放器確認介面。臨時播放清單解析失敗時可播放第一首或複製連結，不宣稱完整十首連播。實機背景播放及即時榜單尚未驗證。測試簽章未固定，安裝新版可能需要解除安裝舊版。
+# 台灣音樂 TOP 10 V1.4 — 內附 NewPipe 安裝包
+
+只需下載一個主 APK。首次啟動可安裝內附的官方 NewPipe v0.29.3，不需要再上網下載或開啟瀏覽器。主 App 與 NewPipe 仍為兩個獨立 Android 套件，Android 必須要求使用者確認安裝；未使用 root、ADB 或靜默安裝。若已安裝 NewPipe，會略過附帶安裝，不覆蓋既有版本。初次仍須依需要設定 NewPipe 的預設開啟動作為背景播放器。
+
+NewPipe 官方二進位保持原始簽章，於建置前後及安裝前核對 SHA-256。附帶 GPLv3 授權文件與來源資訊： [NewPipe 對應原始碼](https://github.com/TeamNewPipe/NewPipe/tree/v0.29.3)、[來源封存](https://github.com/TeamNewPipe/NewPipe/archive/refs/tags/v0.29.3.tar.gz)、[授權](third-party/NewPipe-LICENSE.txt)、[聲明](third-party/NewPipe-NOTICE.txt)。本 App 非 TeamNewPipe 官方產品。
+
+仍保留每日榜單及快取；即時榜單、全部連播、手機背景播放及附帶安裝的實機行為需驗證。使用直接 SDK 編譯流程；未配置固定簽章時 APK 為測試版，舊版可能須先移除。
+
 下載：https://github.com/qqmaking/TaiwanMusicTop10/releases
