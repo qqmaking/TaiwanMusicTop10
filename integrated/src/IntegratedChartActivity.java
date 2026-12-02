@@ -73,7 +73,7 @@ public final class IntegratedChartActivity extends Activity {
         head.setPadding(dp(20),dp(16),dp(20),dp(8));root.addView(head);
         head.addView(Ui.text(this,"MUSIC / DAILY CHART",12,Ui.ACCENT,true));
         head.addView(Ui.text(this,"台灣音樂 TOP 10",29,Ui.TEXT,true));
-        head.addView(Ui.text(this,"開啟即更新四榜 · 內建背景音訊",13,Ui.MUTED,false));
+        head.addView(Ui.text(this,"開啟即更新四榜 · 高音質優先",13,Ui.MUTED,false));
         LinearLayout tabRow=new LinearLayout(this);
         for(int i=0;i<tabs.length;i++){
             final String region=ChartRegions.SOURCES[i];
@@ -93,13 +93,14 @@ public final class IntegratedChartActivity extends Activity {
         LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(LinearLayout.VERTICAL);bottom.setPadding(dp(16),dp(6),dp(16),dp(9));
         nowPlaying=Ui.text(this,"背景播放器：音樂播放後可由通知列控制",12,Ui.MUTED,false);bottom.addView(nowPlaying);
         LinearLayout more=new LinearLayout(this);
-        Button queue=Ui.button(this,"播放佇列",false),search=Ui.button(this,"搜尋音樂",false);
-        equal(more,queue);equal(more,search);bottom.addView(more);
+        Button queue=Ui.button(this,"播放佇列",false),search=Ui.button(this,"搜尋音樂",false),sound=Ui.button(this,"音效",false);
+        equal(more,queue);equal(more,search);equal(more,sound);bottom.addView(more);
+        sound.setOnClickListener(v->MusicAudioEffects.showSettings(this));
         queue.setOnClickListener(v->NavigationHelper.openPlayQueue(this));
         search.setOnClickListener(v->NavigationHelper.openSearch(this,ServiceList.YouTube.getServiceId(),""));
         TextView credits=Ui.text(this,"Chartex / YouTube Charts · 播放引擎源自 NewPipe (GPLv3)",11,Ui.MUTED,false);
         credits.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("開源授權與資料來源")
-            .setMessage("本 App 為 NewPipe v0.28.8 的修改版本，保留 GPLv3 授權，非官方產品。原始碼與建置方式隨 APK 發布。榜單來源為 Chartex，未辨識影片須手動搜尋。")
+            .setMessage("本 App 為 NewPipe v0.28.8 的修改版本，保留 GPLv3 授權，非官方產品。原始碼與建置方式隨 APK 發布。榜單來源為 Chartex，跳過未辨識影片並依原榜順位遞補，最多十首。")
             .setPositiveButton("關閉",null).show());
         bottom.addView(credits);root.addView(bottom);
         showCurrent();
@@ -157,6 +158,7 @@ public final class IntegratedChartActivity extends Activity {
             long age=java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(chart.date),java.time.LocalDate.now(zone));
             if(age>2)label.append(" · 來源延遲 ").append(age).append(" 天");
             label.append(" · 榜單 ").append(chart.date).append(" · 已辨識 ").append(known).append("/10");
+            if(known<10)label.append("（待更新遞補）");
             String checked=java.time.Instant.ofEpochMilli(chart.fetchedAt).atZone(zone).format(java.time.format.DateTimeFormatter.ofPattern("MM/dd HH:mm"));
             label.append("\n最近取得 ").append(checked);
         }
@@ -181,15 +183,14 @@ public final class IntegratedChartActivity extends Activity {
             LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(10),dp(12),dp(10));
             row.setBackground(Ui.rounded(Ui.CARD,dp(14)));
             LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(7);list.addView(row,rp);
-            TextView rank=Ui.text(this,String.format(Locale.ROOT,"%02d",song.rank),23,song.rank<=3?Ui.ACCENT:Ui.MUTED,true);
+            TextView rank=Ui.text(this,String.format(Locale.ROOT,"%02d",i+1),23,i<3?Ui.ACCENT:Ui.MUTED,true);
             row.addView(rank,new LinearLayout.LayoutParams(dp(42),-2));
             LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.setPadding(dp(6),0,dp(6),0);
             row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
             info.addView(Ui.text(this,song.title,16,Ui.TEXT,true));
-            info.addView(Ui.text(this,song.artist,12,Ui.MUTED,false));
-            boolean direct=ChartParser.validId(song.videoId);
-            Button b=Ui.button(this,direct?"▶":"搜尋",false);row.addView(b,new LinearLayout.LayoutParams(dp(60),dp(44)));
-            View.OnClickListener action=v->{if(direct)startQueue(position);else NavigationHelper.openSearch(this,ServiceList.YouTube.getServiceId(),song.title+" "+song.artist);};
+            info.addView(Ui.text(this,song.artist+" · 原榜 #"+song.rank,12,Ui.MUTED,false));
+            Button b=Ui.button(this,"▶",false);row.addView(b,new LinearLayout.LayoutParams(dp(60),dp(44)));
+            View.OnClickListener action=v->startQueue(position);
             row.setOnClickListener(action);b.setOnClickListener(action);
         }
     }

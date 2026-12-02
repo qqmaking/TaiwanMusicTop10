@@ -7,10 +7,10 @@ pin="84d7db5c1348a1a2f73c80970b977d8e1ef6a83d"
 assert subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip()==pin
 java=root/"app/src/main/java/tw/music/top10"
 java.mkdir(parents=True,exist_ok=True)
-for name in ("ChartParser.java","ChartJob.java"):
+for name in ("ChartJob.java",):
     src=own/"app/src/main/java/tw/music/top10"/name
     (java/name).write_text("/* SPDX-License-Identifier: GPL-3.0-or-later */\n"+src.read_text(),encoding="utf-8")
-for name in ("IntegratedChartActivity.java","Ui.java","ChartRegions.java","ChartRepository.java","ChartRefreshState.java"):
+for name in ("IntegratedChartActivity.java","Ui.java","ChartRegions.java","ChartRepository.java","ChartRefreshState.java","ChartParser.java","MusicAudioEffects.java"):
     shutil.copyfile(own/"integrated/src"/name,java/name)
 manifest=root/"app/src/main/AndroidManifest.xml"
 s=manifest.read_text()
@@ -39,6 +39,7 @@ entry='''        <activity android:name="tw.music.top10.IntegratedChartActivity"
 assert s.count("        <receiver")==1 or "        <receiver" in s
 s=s.replace("        <receiver",entry+"\n        <receiver",1)
 # Do not brand the modified build as the official NewPipe app.
+s=s.replace('    <uses-permission android:name="android.permission.INTERNET" />','    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',1)
 manifest.write_text(s,encoding="utf-8")
 gradle=root/"app/build.gradle.kts"
 s=gradle.read_text()
@@ -48,8 +49,8 @@ def replace_once(src,old,new):
 s=replace_once(s,'applicationId = "org.schabi.newpipe"','applicationId = "tw.music.top10"')
 s=replace_once(s,'resValue("string", "app_name", "NewPipe")','resValue("string", "app_name", "台灣音樂 TOP 10")')
 s=replace_once(s,"minSdk = 21","minSdk = 26")
-s=replace_once(s,'versionName = "0.28.8"','versionName = "1.7.0"')
-s=replace_once(s,'versionCode = System.getProperty("versionCodeOverride")?.toInt() ?: 1013','versionCode = 8')
+s=replace_once(s,'versionName = "0.28.8"','versionName = "1.8.0"')
+s=replace_once(s,'versionCode = System.getProperty("versionCodeOverride")?.toInt() ?: 1013','versionCode = 9')
 # Build an unsigned release without R8 to simplify initial compatibility validation.
 s=replace_once(s,"isMinifyEnabled = true","isMinifyEnabled = false")
 s=replace_once(s,"isShrinkResources = true","isShrinkResources = false")
@@ -62,4 +63,23 @@ manifest.write_text(s,encoding="utf-8")
 shutil.copyfile(own/"integrated/NOTICE.md",root/"TAIWAN-MUSIC-MODIFICATIONS.md")
 # A fork's differently signed APK cannot use the official NewPipe update channel.
 # The original updater already checks the release signature before fetching updates.
+
+# Prefer original-language audio and the highest reported bitrate within each audio track.
+# This preserves upstream supported-format filtering and source restrictions.
+helper=root/"app/src/main/java/org/schabi/newpipe/util/ListHelper.java"
+s=helper.read_text()
+needle='''        final MediaFormat defaultFormat = getDefaultFormat(context,
+                R.string.default_audio_format_key, R.string.default_audio_format_value);
+        return getAudioFormatComparator(defaultFormat, isLimitingDataUsage(context));'''
+replacement='''        // Music-focused fork: prioritize reported bitrate over a fixed codec preference.
+        return getAudioFormatComparator(null, false);'''
+s=replace_once(s,needle,replacement)
+helper.write_text(s,encoding="utf-8")
+player=root/"app/src/main/java/org/schabi/newpipe/player/Player.java"
+s=player.read_text()
+s=replace_once(s,"    private ExoPlayer simpleExoPlayer;","    private ExoPlayer simpleExoPlayer;\n    private tw.music.top10.MusicAudioEffects chartAudioEffects;")
+s=replace_once(s,"        simpleExoPlayer.addListener(this);","        simpleExoPlayer.addListener(this);\n        chartAudioEffects = tw.music.top10.MusicAudioEffects.attach(context, simpleExoPlayer);")
+s=replace_once(s,"            simpleExoPlayer.removeListener(this);","            if (chartAudioEffects != null) {\n                chartAudioEffects.close();\n                chartAudioEffects = null;\n            }\n            simpleExoPlayer.removeListener(this);")
+player.write_text(s,encoding="utf-8")
+
 print("Integrated chart screen and single-package playback source prepared.")
