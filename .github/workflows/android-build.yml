@@ -67,4 +67,4 @@ jobs:
         shell: bash
         run: |
           TAG="android-test-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" dist/*.apk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Taiwan Music Top 10 1.2.0 - build $GITHUB_RUN_NUMBER" --notes "SDK-direct build. Signature and parser tests verified by CI. Android device playback and live chart retrieval remain unverified. A -test APK uses a temporary signing key; future builds may require reinstalling."
+          gh release create "$TAG" dist/*.apk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Taiwan Music Top 10 1.3.0 - build $GITHUB_RUN_NUMBER" --notes "SDK-direct build. Signature and parser tests verified by CI. NewPipe is a separately installed third-party player. No automatic browser launch. Background playback, queue compatibility and live retrieval remain unverified. A -test APK uses a temporary signing key; future builds may require reinstalling."

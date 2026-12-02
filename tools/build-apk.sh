@@ -21,8 +21,8 @@ ns='http://schemas.android.com/apk/res/android'
 ET.register_namespace('android',ns)
 t=ET.parse(sys.argv[1]);r=t.getroot()
 r.set('package','tw.music.top10')
-r.set('{'+ns+'}versionCode','3')
-r.set('{'+ns+'}versionName','1.2.0')
+r.set('{'+ns+'}versionCode','4')
+r.set('{'+ns+'}versionName','1.3.0')
 t.write(sys.argv[2],encoding='utf-8',xml_declaration=True)
 PY
 "$TOOLS/aapt2" compile --dir "$SRC/res" -o "$BUILD/res.zip"
