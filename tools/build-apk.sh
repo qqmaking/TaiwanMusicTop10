@@ -26,7 +26,7 @@ r.set('{'+ns+'}versionName','1.2.0')
 t.write(sys.argv[2],encoding='utf-8',xml_declaration=True)
 PY
 "$TOOLS/aapt2" compile --dir "$SRC/res" -o "$BUILD/res.zip"
-"$TOOLS/aapt2" link -o "$BUILD/unsigned.apk" -I "$ANDROID_JAR" --manifest "$BUILD/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --java "$BUILD/generated" -R "$BUILD/res.zip"
+"$TOOLS/aapt2" link -o "$BUILD/unsigned.apk" -I "$ANDROID_JAR" --manifest "$BUILD/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --java "$BUILD/generated" --auto-add-overlay -R "$BUILD/res.zip"
 find "$SRC/java" "$BUILD/generated" -name '*.java' -print > "$BUILD/sources.txt"
 javac -encoding UTF-8 -source 8 -target 8 -classpath "$ANDROID_JAR" -d "$BUILD/classes" @"$BUILD/sources.txt"
 jar cf "$BUILD/classes.jar" -C "$BUILD/classes" .
