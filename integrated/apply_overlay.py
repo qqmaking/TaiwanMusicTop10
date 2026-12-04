@@ -49,8 +49,8 @@ def replace_once(src,old,new):
 s=replace_once(s,'applicationId = "org.schabi.newpipe"','applicationId = "tw.music.top10"')
 s=replace_once(s,'resValue("string", "app_name", "NewPipe")','resValue("string", "app_name", "台灣音樂 TOP 10")')
 s=replace_once(s,"minSdk = 21","minSdk = 26")
-s=replace_once(s,'versionName = "0.28.8"','versionName = "2.1.0"')
-s=replace_once(s,'versionCode = System.getProperty("versionCodeOverride")?.toInt() ?: 1013','versionCode = 12')
+s=replace_once(s,'versionName = "0.28.8"','versionName = "2.1.1"')
+s=replace_once(s,'versionCode = System.getProperty("versionCodeOverride")?.toInt() ?: 1013','versionCode = 13')
 # Build an unsigned release without R8 to simplify initial compatibility validation.
 s=replace_once(s,"isMinifyEnabled = true","isMinifyEnabled = false")
 s=replace_once(s,"isShrinkResources = true","isShrinkResources = false")
@@ -92,4 +92,8 @@ custom.write_text(s,encoding="utf-8")
 # Download and validate the model before archiving the corresponding modified source.
 subprocess.run([sys.executable,str(own/"integrated/prepare_model.py"),str(root)],check=True)
 
+# Compile and exercise the actual ExoPlayer buffer pipeline before releasing the APK.
+tests=root/"app/src/test/java/tw/music/top10"
+tests.mkdir(parents=True,exist_ok=True)
+shutil.copyfile(own/"integrated/tests/AdaptiveAudioProcessorTest.java",tests/"AdaptiveAudioProcessorTest.java")
 print("Integrated chart screen and single-package playback source prepared.")

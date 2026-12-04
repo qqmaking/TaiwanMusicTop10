@@ -39,3 +39,7 @@ V1.4 保留為可用的備援。另新增 `integrated/` 和獨立 GitHub Actions
 ## V2.1 — YAMNet 實際 PCM 分析與自適應 DSP
 
 內建 YAMNet 521 類音訊事件分類模型（4.13 MB，固定 SHA256，Apache-2.0）及 LiteRT 1.4.2，CPU 單執行緒分析原播放器已解碼的 PCM。約每四秒取一個0.975秒視窗，降採樣至16kHz單聲道，另做FFT頻譜與短時RMS分析；連續兩個視窗有相同高信心分類才調整三頻段及音量衰減，增益平滑、限制峰值、曲目切換隔離，未知或衝突恢復原音。無音效UI、不錄音、不上傳聲音；PCM處理不支援的格式直接略過。為了能分析PCM，停用硬體音訊offload與float輸出，可能增加耗電；只封裝ARM64原生庫。CI驗證模型雜湊、類別數、原生庫及16KB ELF對齊。EfficientAT MN10尚未整合，待其前處理與轉換可靠驗證；不是已完成雙模型，也未測得音質與耗電改善。保留V2.0、全球冠軍、台日韓十首、開啟更新與背景播放。現有測試簽章策略不變。
+
+## V2.1.1 — 播放閃退修復
+
+修正 Android 16 播放時 `AdaptiveAudioProcessor.queueInput` 的 `The source buffer is this buffer` 例外。原因為 ExoPlayer 以共用零長度 EMPTY_BUFFER 排空時，BaseAudioProcessor 初始輸出也為該物件；空輸入立即返回，尾端空資料不複製，且每個 AudioSink 各自建立處理器。發布前強制執行實際 ExoPlayer 2.19.1 JVM 回歸測試，涵蓋初次空緩衝、連續 PCM、EOS、重新設定與處理器隔離。原 YAMNet、DSP、ARM64、榜單及背景播放保留。手機播放仍待實測，測試簽章策略不變。

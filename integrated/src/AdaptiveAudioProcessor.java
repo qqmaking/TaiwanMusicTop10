@@ -78,10 +78,14 @@ public final class AdaptiveAudioProcessor extends BaseAudioProcessor {
   }
  }
  @Override public void queueInput(ByteBuffer in){
+  // ExoPlayer drains its pipeline using AudioProcessor.EMPTY_BUFFER. Before the first
+  // nonempty input, BaseAudioProcessor also uses that exact object as its output buffer.
+  // Never clear it or call put on it with itself as the source.
+  if(!in.hasRemaining())return;
   int size=in.remaining();ByteBuffer out=replaceOutputBuffer(size).order(ByteOrder.nativeOrder());
   in.order(ByteOrder.nativeOrder());
   int channels=inputAudioFormat.channelCount,rate=inputAudioFormat.sampleRate;
-  if(channels<=0||lowState.length!=channels||rate<16000){out.put(in);out.flip();return;}
+  if(channels<=0||lowState.length!=channels||rate<16000){copyRemaining(in,out);out.flip();return;}
   long generation=epoch.get();if(renderEpoch!=generation)beginEpoch(generation);
   Decision d=decision;AcousticDsp.Profile p=d.epoch==generation?d.profile:AcousticDsp.ORIGINAL;
   int frameBytes=channels*2;
@@ -105,6 +109,10 @@ public final class AdaptiveAudioProcessor extends BaseAudioProcessor {
    capture(mono/channels,rate,generation);
   }
   // Preserve any unexpected incomplete frame, never drop bytes.
-  out.put(in);out.flip();
+  copyRemaining(in,out);out.flip();
+ }
+ private static void copyRemaining(ByteBuffer in,ByteBuffer out){
+  // Empty sources need no copy (including when both references are the shared sentinel).
+  if(in.hasRemaining())out.put(in);
  }
 }

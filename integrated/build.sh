@@ -26,8 +26,18 @@ python3 "$OWN/integrated/apply_overlay.py" "$UP" "$OWN"
   # Archive the exact GPL source tree used for the binary, including upstream license and modifications.
   git add -A
   git -c user.name="Taiwan Music build" -c user.email="build@example.invalid" commit -m "Integrate Taiwan daily chart and background playback"
-  git archive --format=tar.gz --prefix=TaiwanMusicTop10-2.1.0/ -o "$OUT/TaiwanMusicTop10-2.1.0-source.tar.gz" HEAD
-  bash gradlew --no-daemon :app:assembleRelease --stacktrace
+  git archive --format=tar.gz --prefix=TaiwanMusicTop10-2.1.1/ -o "$OUT/TaiwanMusicTop10-2.1.1-source.tar.gz" HEAD
+  # Real ExoPlayer library regression tests, mandatory before signing/publication.
+  bash gradlew --no-daemon :app:testReleaseUnitTest --tests tw.music.top10.AdaptiveAudioProcessorTest :app:assembleRelease --stacktrace
+  python3 - <<'PYTEST'
+import pathlib, xml.etree.ElementTree as ET
+reports=list(pathlib.Path("app/build/test-results/testReleaseUnitTest").glob("TEST-tw.music.top10.AdaptiveAudioProcessorTest.xml"))
+assert len(reports)==1, "Missing mandatory PCM regression test report"
+r=ET.parse(reports[0]).getroot()
+assert int(r.attrib.get("tests","0"))==3
+assert int(r.attrib.get("failures","0"))==0 and int(r.attrib.get("errors","0"))==0 and int(r.attrib.get("skipped","0"))==0
+print("Real ExoPlayer EMPTY_BUFFER, pipeline drain, format-change and independent-buffer regression tests PASSED")
+PYTEST
 )
 mapfile -t candidates < <(find "$UP/app/build/outputs/apk/release" -maxdepth 1 -type f -name '*.apk')
 test "${#candidates[@]}" -eq 1
@@ -42,13 +52,13 @@ if [[ -n "${MUSIC_KEYSTORE_B64:-}" && -n "${MUSIC_STORE_PASSWORD:-}" ]]; then
   printf '%s' "$MUSIC_KEYSTORE_B64" | base64 --decode > "$TMP/key.p12"
   ALIAS="${MUSIC_KEY_ALIAS:-taiwanmusic}"
   export MUSIC_KEY_PASSWORD="${MUSIC_KEY_PASSWORD:-$MUSIC_STORE_PASSWORD}"
-  APK="$OUT/TaiwanMusicTop10-2.1.0.apk"
+  APK="$OUT/TaiwanMusicTop10-2.1.1.apk"
 else
   ALIAS="taiwanmusic-test"
   export MUSIC_STORE_PASSWORD="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
   export MUSIC_KEY_PASSWORD="$MUSIC_STORE_PASSWORD"
   keytool -genkeypair -keystore "$TMP/key.p12" -storetype PKCS12 -storepass:env MUSIC_STORE_PASSWORD -keypass:env MUSIC_KEY_PASSWORD -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Taiwan Music Top 10 Test,O=Local Test,C=TW"
-  APK="$OUT/TaiwanMusicTop10-2.1.0-test.apk"
+  APK="$OUT/TaiwanMusicTop10-2.1.1-test.apk"
 fi
 "$TOOL/zipalign" -f -P 16 4 "${candidates[0]}" "$TMP/aligned.apk"
 "$TOOL/apksigner" sign --ks "$TMP/key.p12" --ks-key-alias "$ALIAS" --ks-pass env:MUSIC_STORE_PASSWORD --key-pass env:MUSIC_KEY_PASSWORD --out "$APK" "$TMP/aligned.apk"

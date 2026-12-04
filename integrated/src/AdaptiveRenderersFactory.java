@@ -8,10 +8,12 @@ import com.google.android.exoplayer2.audio.AudioSink;
 import com.google.android.exoplayer2.audio.DefaultAudioSink;
 
 public class AdaptiveRenderersFactory extends DefaultRenderersFactory {
- private final AdaptiveAudioProcessor audio;
- public AdaptiveRenderersFactory(Context context){super(context);audio=new AdaptiveAudioProcessor(context);}
+ private AdaptiveAudioProcessor audio;
+ public AdaptiveRenderersFactory(Context context){super(context);}
  public AdaptiveAudioProcessor audioProcessor(){return audio;}
  @Override protected AudioSink buildAudioSink(Context context,boolean floatOutput,boolean playbackParams,boolean offload){
+  // A processor instance and its reusable buffers must belong to only one audio sink.
+  audio=new AdaptiveAudioProcessor(context);
   return new DefaultAudioSink.Builder(context)
    .setAudioProcessors(new AudioProcessor[]{audio})
    .setEnableFloatOutput(false)
