@@ -18,13 +18,15 @@ javac -encoding UTF-8 -cp "$RUNNER_TEMP/chart-smoke" -d "$RUNNER_TEMP/chart-smok
 java -cp "$RUNNER_TEMP/chart-smoke" tw.music.top10.RefreshSmokeTest
 javac -encoding UTF-8 -d "$RUNNER_TEMP/chart-smoke" "$OWN/integrated/src/AutoSoundProfile.java" "$OWN/integrated/AutoSoundSmokeTest.java"
 java -cp "$RUNNER_TEMP/chart-smoke" tw.music.top10.AutoSoundSmokeTest
+javac -encoding UTF-8 -d "$RUNNER_TEMP/chart-smoke" "$OWN/integrated/src/AcousticDsp.java" "$OWN/integrated/AcousticDspSmokeTest.java"
+java -cp "$RUNNER_TEMP/chart-smoke" tw.music.top10.AcousticDspSmokeTest
 python3 "$OWN/integrated/apply_overlay.py" "$UP" "$OWN"
 (
   cd "$UP"
   # Archive the exact GPL source tree used for the binary, including upstream license and modifications.
   git add -A
   git -c user.name="Taiwan Music build" -c user.email="build@example.invalid" commit -m "Integrate Taiwan daily chart and background playback"
-  git archive --format=tar.gz --prefix=TaiwanMusicTop10-2.0.0/ -o "$OUT/TaiwanMusicTop10-2.0.0-source.tar.gz" HEAD
+  git archive --format=tar.gz --prefix=TaiwanMusicTop10-2.1.0/ -o "$OUT/TaiwanMusicTop10-2.1.0-source.tar.gz" HEAD
   bash gradlew --no-daemon :app:assembleRelease --stacktrace
 )
 mapfile -t candidates < <(find "$UP/app/build/outputs/apk/release" -maxdepth 1 -type f -name '*.apk')
@@ -40,13 +42,13 @@ if [[ -n "${MUSIC_KEYSTORE_B64:-}" && -n "${MUSIC_STORE_PASSWORD:-}" ]]; then
   printf '%s' "$MUSIC_KEYSTORE_B64" | base64 --decode > "$TMP/key.p12"
   ALIAS="${MUSIC_KEY_ALIAS:-taiwanmusic}"
   export MUSIC_KEY_PASSWORD="${MUSIC_KEY_PASSWORD:-$MUSIC_STORE_PASSWORD}"
-  APK="$OUT/TaiwanMusicTop10-2.0.0.apk"
+  APK="$OUT/TaiwanMusicTop10-2.1.0.apk"
 else
   ALIAS="taiwanmusic-test"
   export MUSIC_STORE_PASSWORD="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
   export MUSIC_KEY_PASSWORD="$MUSIC_STORE_PASSWORD"
   keytool -genkeypair -keystore "$TMP/key.p12" -storetype PKCS12 -storepass:env MUSIC_STORE_PASSWORD -keypass:env MUSIC_KEY_PASSWORD -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Taiwan Music Top 10 Test,O=Local Test,C=TW"
-  APK="$OUT/TaiwanMusicTop10-2.0.0-test.apk"
+  APK="$OUT/TaiwanMusicTop10-2.1.0-test.apk"
 fi
 "$TOOL/zipalign" -f -P 16 4 "${candidates[0]}" "$TMP/aligned.apk"
 "$TOOL/apksigner" sign --ks "$TMP/key.p12" --ks-key-alias "$ALIAS" --ks-pass env:MUSIC_STORE_PASSWORD --key-pass env:MUSIC_KEY_PASSWORD --out "$APK" "$TMP/aligned.apk"
@@ -59,10 +61,25 @@ grep -q "launchable-activity: name='tw.music.top10.IntegratedChartActivity'" "$T
 "$TOOL/aapt2" dump xmltree --file AndroidManifest.xml "$APK" > "$TMP/manifest.txt"
 grep -q "org.schabi.newpipe.player.PlayerService" "$TMP/manifest.txt"
 python3 - "$APK" <<'PY'
-import sys,zipfile
+import sys,zipfile,hashlib,struct
 with zipfile.ZipFile(sys.argv[1]) as z:
     assert not any(n.lower().endswith(".apk") for n in z.namelist()), "Unexpected nested installer"
     assert "classes.dex" in z.namelist()
+    assert hashlib.sha256(z.read("assets/audio_ai/yamnet.tflite")).hexdigest()=="4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf"
+    assert len(z.read("assets/audio_ai/yamnet_label_list.txt").decode("utf-8-sig").splitlines())==521
+    libs=[n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")]
+    assert libs and all(n.split("/")[1]=="arm64-v8a" for n in libs),"ARM64-only native libraries"
+    assert any("tensorflowlite" in n or "litert" in n for n in libs),"LiteRT native runtime absent"
+    # Verify 16KB alignment of ELF PT_LOAD segments, not merely ZIP alignment.
+    for n in libs:
+        b=z.read(n)
+        assert b[:5]==b"\x7fELF\x02",n
+        phoff=struct.unpack_from("<Q",b,32)[0]
+        phentsize,phnum=struct.unpack_from("<HH",b,54)
+        for i in range(phnum):
+            off=phoff+i*phentsize
+            if struct.unpack_from("<I",b,off)[0]==1:
+                assert struct.unpack_from("<Q",b,off+48)[0]>=16384, "16KB ELF alignment: "+n
 print("One APK; no nested installer.")
 PY
 (cd "$OUT"; sha256sum *.apk *.tar.gz > SHA256SUMS.txt)

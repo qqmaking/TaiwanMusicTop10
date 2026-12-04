@@ -70,7 +70,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "integrated-2.0.0-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" dist/* \
+          gh release create "integrated-2.1.0-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" dist/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Taiwan Music Top 10 2.0.0 - integrated single APK" \
-            --notes "Modified GPLv3 distribution of NewPipe v0.28.8 with Taiwan, Japan and South Korea top-ten charts and strict number-one country champions with four concurrent country requests and progressive rendering, automatic four-region refresh, ten distinct identified videos backfilled by rank, high-bitrate audio preference and automatic metadata-based per-track session EQ with no sound settings on the chart screen, an in-app pause/resume control, and built-in background audio service. No nested APK or separate player installation. The matching source archive is attached. Build and signature checks completed; actual Android installation, live rankings and playback remain unverified. Test signature may require uninstalling the previous test version."
+            --title "Taiwan Music Top 10 2.1.0 - integrated single APK" \
+            --notes "Modified GPLv3 distribution of NewPipe v0.28.8 with Taiwan, Japan and South Korea top-ten charts and strict number-one country champions with four concurrent country requests and progressive rendering, automatic four-region refresh, ten distinct identified videos backfilled by rank, high-bitrate audio preference and YAMNet on-device decoded PCM classification with FFT/RMS-driven conservative adaptive DSP, ARM64-only native libraries, and no sound settings on the chart screen, an in-app pause/resume control, and built-in background audio service. No nested APK or separate player installation. The matching source archive is attached. Build and signature checks completed; actual Android installation, live rankings and playback remain unverified. Test signature may require uninstalling the previous test version."

@@ -10,7 +10,7 @@ java.mkdir(parents=True,exist_ok=True)
 for name in ("ChartJob.java",):
     src=own/"app/src/main/java/tw/music/top10"/name
     (java/name).write_text("/* SPDX-License-Identifier: GPL-3.0-or-later */\n"+src.read_text(),encoding="utf-8")
-for name in ("IntegratedChartActivity.java","Ui.java","ChartRegions.java","ChartRepository.java","ChartRefreshState.java","ChartParser.java","MusicAudioEffects.java","AutoSoundProfile.java","ChartCountries.java","WorldChampions.java"):
+for name in ("IntegratedChartActivity.java","Ui.java","ChartRegions.java","ChartRepository.java","ChartRefreshState.java","ChartParser.java","MusicAudioEffects.java","AutoSoundProfile.java","ChartCountries.java","WorldChampions.java","AcousticDsp.java","YamnetModel.java","AdaptiveAudioProcessor.java","AdaptiveRenderersFactory.java"):
     shutil.copyfile(own/"integrated/src"/name,java/name)
 manifest=root/"app/src/main/AndroidManifest.xml"
 s=manifest.read_text()
@@ -49,11 +49,13 @@ def replace_once(src,old,new):
 s=replace_once(s,'applicationId = "org.schabi.newpipe"','applicationId = "tw.music.top10"')
 s=replace_once(s,'resValue("string", "app_name", "NewPipe")','resValue("string", "app_name", "台灣音樂 TOP 10")')
 s=replace_once(s,"minSdk = 21","minSdk = 26")
-s=replace_once(s,'versionName = "0.28.8"','versionName = "2.0.0"')
-s=replace_once(s,'versionCode = System.getProperty("versionCodeOverride")?.toInt() ?: 1013','versionCode = 11')
+s=replace_once(s,'versionName = "0.28.8"','versionName = "2.1.0"')
+s=replace_once(s,'versionCode = System.getProperty("versionCodeOverride")?.toInt() ?: 1013','versionCode = 12')
 # Build an unsigned release without R8 to simplify initial compatibility validation.
 s=replace_once(s,"isMinifyEnabled = true","isMinifyEnabled = false")
 s=replace_once(s,"isShrinkResources = true","isShrinkResources = false")
+s=replace_once(s,"    defaultConfig {","    defaultConfig {\n        ndk { abiFilters += \"arm64-v8a\" }")
+s=replace_once(s,"dependencies {","dependencies {\n    implementation(\"com.google.ai.edge.litert:litert:1.4.2\")")
 gradle.write_text(s,encoding="utf-8")
 # Give the modified app its own launcher branding.
 icon=root/"app/src/main/res/drawable/ic_taiwan_music.xml"
@@ -78,8 +80,16 @@ helper.write_text(s,encoding="utf-8")
 player=root/"app/src/main/java/org/schabi/newpipe/player/Player.java"
 s=player.read_text()
 s=replace_once(s,"    private ExoPlayer simpleExoPlayer;","    private ExoPlayer simpleExoPlayer;\n    private tw.music.top10.MusicAudioEffects chartAudioEffects;")
-s=replace_once(s,"        simpleExoPlayer.addListener(this);","        simpleExoPlayer.addListener(this);\n        chartAudioEffects = tw.music.top10.MusicAudioEffects.attach(context, simpleExoPlayer);")
+s=replace_once(s,"private final DefaultRenderersFactory renderFactory;","private final tw.music.top10.AdaptiveRenderersFactory renderFactory;")
+s=replace_once(s,"new CustomRenderersFactory(context) : new DefaultRenderersFactory(context)","new CustomRenderersFactory(context) : new tw.music.top10.AdaptiveRenderersFactory(context)")
+s=replace_once(s,"        simpleExoPlayer.addListener(this);","        simpleExoPlayer.addListener(this);\n        chartAudioEffects = tw.music.top10.MusicAudioEffects.attach(context, simpleExoPlayer, renderFactory.audioProcessor());")
 s=replace_once(s,"            simpleExoPlayer.removeListener(this);","            if (chartAudioEffects != null) {\n                chartAudioEffects.close();\n                chartAudioEffects = null;\n            }\n            simpleExoPlayer.removeListener(this);")
 player.write_text(s,encoding="utf-8")
+custom=root/"app/src/main/java/org/schabi/newpipe/player/helper/CustomRenderersFactory.java"
+s=custom.read_text()
+s=replace_once(s,"extends DefaultRenderersFactory {","extends tw.music.top10.AdaptiveRenderersFactory {")
+custom.write_text(s,encoding="utf-8")
+# Download and validate the model before archiving the corresponding modified source.
+subprocess.run([sys.executable,str(own/"integrated/prepare_model.py"),str(root)],check=True)
 
 print("Integrated chart screen and single-package playback source prepared.")
