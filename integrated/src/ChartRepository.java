@@ -16,16 +16,18 @@ final class ChartRepository {
     static String label(String source){return ChartRegions.label(source)+"每日熱播音樂影片榜（Chartex）";}
     static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREF,Context.MODE_PRIVATE);}
     static ChartParser.Chart cached(Context c,String source){
+        if(ChartCountries.world(source))return WorldChampions.cached(c);
         try{JSONObject j=new JSONObject(prefs(c).getString(source,""));JSONArray a=j.getJSONArray("songs");List<ChartParser.Song> songs=new ArrayList<>();
             for(int i=0;i<a.length();i++){JSONObject s=a.getJSONObject(i);songs.add(new ChartParser.Song(s.getInt("rank"),s.getString("title"),s.optString("artist"),s.optString("videoId"),s.optString("change"),s.optString("views")));}
             if(songs.size()!=10)return null; List<ChartParser.Song> ready=ChartParser.identified(songs);if(ready.isEmpty())return null;return new ChartParser.Chart(j.getString("date"),source,j.getLong("fetchedAt"),ready);
         }catch(Exception e){return null;}
     }
-    private static String download(String source)throws IOException {
+    private static String download(String source)throws IOException {return download(source,15000,15000);}
+    static String download(String source,int connect,int read)throws IOException {
         HttpURLConnection c=(HttpURLConnection)new URL(source).openConnection();
-        c.setConnectTimeout(15000);c.setReadTimeout(15000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
+        c.setConnectTimeout(connect);c.setReadTimeout(read);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
         c.setRequestProperty("Cache-Control","no-cache");
-        c.setRequestProperty("User-Agent","Mozilla/5.0 (Android) TaiwanMusicTop10/1.8");
+        c.setRequestProperty("User-Agent","Mozilla/5.0 (Android) TaiwanMusicTop10/2.0");
         c.setRequestProperty("Accept","text/html,application/xhtml+xml");
         try {int status=c.getResponseCode();if(status!=200)throw new IOException("HTTP "+status);
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -41,7 +43,7 @@ final class ChartRepository {
         synchronized(LOCKS[index]){
             ChartParser.Chart current=cached(c,source);
             if(current!=null&&current.fetchedAt>=requestedAt)return current;
-            return fetchAndStore(c,source);
+            return ChartCountries.world(source)?WorldChampions.refresh(c):fetchAndStore(c,source);
         }
     }
     private static ChartParser.Chart fetchAndStore(Context c,String source)throws Exception{

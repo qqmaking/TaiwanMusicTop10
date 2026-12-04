@@ -24,8 +24,9 @@ public final class ChartParser {
  private static final Pattern PATH=Pattern.compile("^/(?:vi|vi_webp|embed|shorts|live)/([A-Za-z0-9_-]{11})(?:/|$)");
  private static final Pattern QUERY=Pattern.compile("(?:^|&)v=([A-Za-z0-9_-]{11})(?:&|$)");
  public static final class Song {
-  public final int rank;public final String title,artist,videoId,change,views;
-  public Song(int rank,String title,String artist,String videoId,String change,String views){this.rank=rank;this.title=title;this.artist=artist;this.videoId=videoId;this.change=change;this.views=views;}
+  public final int rank;public final String title,artist,videoId,change,views,country,chartDate;
+  public Song(int rank,String title,String artist,String videoId,String change,String views){this(rank,title,artist,videoId,change,views,"","");}
+  public Song(int rank,String title,String artist,String videoId,String change,String views,String country,String chartDate){this.rank=rank;this.title=title;this.artist=artist;this.videoId=videoId;this.change=change;this.views=views;this.country=country;this.chartDate=chartDate;}
  }
  public static final class Chart {
   public final String date,source;public final long fetchedAt;public final List<Song> songs;
@@ -64,6 +65,13 @@ public final class ChartParser {
  public static Chart parse(String html,String source,long now){return parseRows(html,source,now,false);}
  /** Read deeper ranks and choose the first ten distinct identified videos in original rank order. */
  public static Chart parsePlayable(String html,String source,long now){return parseRows(html,source,now,true);}
+ public static Song champion(String html,String source,long now,String country){
+  Chart data=parse(html,source,now);
+  Song s=data.songs.get(0);
+  if(s.rank!=1)throw new IllegalArgumentException("Missing first rank");
+  return new Song(1,s.title,s.artist,s.videoId,s.change,s.views,country,data.date);
+ }
+ static int distinctCount(List<Song> songs){Set<String> seen=new HashSet<>();for(Song s:songs)if(validId(s.videoId))seen.add(s.videoId);return seen.size();}
  static List<Song> identified(List<Song> ranked){
   List<Song> ordered=new ArrayList<>(ranked);ordered.sort(Comparator.comparingInt(s->s.rank));
   ArrayList<Song> result=new ArrayList<>();HashSet<String> seen=new HashSet<>();
