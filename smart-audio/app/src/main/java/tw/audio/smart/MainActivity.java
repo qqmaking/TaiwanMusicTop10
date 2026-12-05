@@ -36,7 +36,7 @@ public final class MainActivity extends Activity {
   scroll.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets x=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(x.left,x.top,x.right,x.bottom);}return insets;});
   setContentView(scroll);
   root.addView(label("AI SMART AUDIO",30,0xffe6f2f0));
-  root.addView(label("V1.4.0・完全免螢幕共享・本機 DSP",14,0xff9cb9bb));
+  root.addView(label("V1.5.0・完全免螢幕共享・心理聲學 DSP",14,0xff9cb9bb));
   capture=label("",16,0xffe6f2f0);mode=label("",25,0xff65d6ba);effect=label("",16,0xffe6f2f0);levels=label("",13,0xff9cb9bb);
   line(root,"頻譜分析狀態",capture);line(root,"自動情境",mode);line(root,"EQ 實際控制狀態",effect);line(root,"音訊分析",levels);
   global=new Switch(this);global.setText("嘗試全域 EQ（實驗性）");global.setTextColor(0xffe6f2f0);
@@ -65,6 +65,7 @@ public final class MainActivity extends Activity {
    catch(RuntimeException e){Toast.makeText(this,"請至系統設定手動開啟自啟動",Toast.LENGTH_LONG).show();}
   });root.addView(settings);
   root.addView(label("本版只使用 Android Visualizer 頻譜、峰值／RMS 與自適應 DSP，不包含螢幕共享或完整 PCM 神經網路模式。Android 仍需要音訊權限才能取得頻譜；不錄製麥克風、不存檔、不上傳。",13,0xff9cb9bb));
+  root.addView(label("31 個標稱頻段分析＋頻譜熵＋局部峰值與遮蔽估算＋等響度概念補償（只衰減）。數位音量不是實際聲壓，非 ISO 226 校準。分析解析度與可控制頻段數視裝置而定。",13,0xff9cb9bb));
   root.addView(label("若 HyperOS 未開放頻譜或全域等化器，退回基礎 EQ 或原音。EQ 參數讀回並非實際聲路驗證。請允許背景自啟動；本版仍可能顯示一般音訊權限或背景服務通知。",13,0xff9cb9bb));
  }
  private boolean hasAudioPermission(){return checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;}

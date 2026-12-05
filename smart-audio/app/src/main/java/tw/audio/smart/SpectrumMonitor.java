@@ -92,7 +92,7 @@ final class SpectrumMonitor {
      try{if(visualizer.getMeasurementPeakRms(meter)==Visualizer.SUCCESS)level=loudness.update(meter.mPeak,meter.mRms);else loudness.reset();}
      catch(RuntimeException e){meterEnabled=false;loudness.reset();}
     }
-    if(++good>=2){good=2;if(live(token))latest=new Snapshot(State.VALID,smoothed,level.valid()?"取得播放頻譜與峰值／RMS":"取得系統播放頻譜",level);}
+    if(++good>=2){good=2;if(live(token))latest=new Snapshot(State.VALID,smoothed,level.valid()?"取得 31 頻段分析與峰值／RMS":"取得 31 頻段頻譜分析",level);}
     else post(token,State.WAITING,null,"確認頻譜穩定度");
    }
   }catch(RuntimeException|LinkageError e){

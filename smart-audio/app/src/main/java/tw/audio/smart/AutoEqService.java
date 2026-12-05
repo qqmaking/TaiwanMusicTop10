@@ -134,8 +134,11 @@ public final class AutoEqService extends Service {
    spectrum.start();SpectrumMonitor.Snapshot snapshot=spectrum.snapshot();
    spectrumStatus=snapshot.info;
    if(snapshot.state==SpectrumMonitor.State.VALID&&SystemClock.elapsedRealtime()-snapshot.at<=2500){
-    p=LoudnessModel.combine(SpectrumPolicy.profile(snapshot.bands,game&&!media),snapshot.level);dynamic=true;
+    double volume=Double.NaN;
+    try{int max=manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);int min=manager.getStreamMinVolume(AudioManager.STREAM_MUSIC);if(max>min)volume=(double)(manager.getStreamVolume(AudioManager.STREAM_MUSIC)-min)/(max-min);}catch(RuntimeException ignored){}
+    p=LoudnessModel.combine(SpectrumPolicy.profile(snapshot.bands,game&&!media,volume),snapshot.level);dynamic=true;
     levels=String.format(Locale.TAIWAN,"低頻 %.0f%%・中頻 %.0f%%・高頻 %.0f%%（相對頻譜能量）",100*snapshot.bands.low,100*snapshot.bands.mid,100*snapshot.bands.high);
+    if(snapshot.bands.detail!=null)levels+=String.format(Locale.TAIWAN,"\n31 頻段分析・可解析 %d/31・頻譜熵 %.2f",snapshot.bands.detail.covered,snapshot.bands.detail.entropy);
     if(snapshot.level.valid())levels+=String.format(Locale.TAIWAN,"\n峰值 %.1f・RMS %.1f dBFS・緩慢衰減 %.1f dB",snapshot.level.peakDb,snapshot.level.rmsDb,snapshot.level.gainDb);
    }else if(snapshot.state==SpectrumMonitor.State.UNAVAILABLE){levels="—（基礎 EQ）";}
    else{p=AcousticDsp.ORIGINAL;levels="—";}
@@ -147,7 +150,7 @@ public final class AutoEqService extends Service {
   }
   // The mode may be unchanged while the measured spectrum and safe attenuation change.
   controller.set(p);lastMode=p.mode;
-  status=dynamic?"免螢幕共享・自適應頻譜 EQ":"免螢幕共享・基礎 EQ／原音";
+  status=dynamic?"免螢幕共享・心理聲學自適應 EQ":"免螢幕共享・基礎 EQ／原音";
   scene=p.mode==7?"遊戲・頻譜 EQ":p.mode==6?"媒體・頻譜 EQ":p.mode==4?"遊戲・基礎 EQ":p.mode==5?"媒體・基礎 EQ":"原音";
   effectStatus=controller.status();
  }

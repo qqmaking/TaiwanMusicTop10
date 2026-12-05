@@ -30,6 +30,6 @@ final class LoudnessModel {
  }
  static AcousticDsp.Profile combine(AcousticDsp.Profile p,Reading r){
   if(p.mode==0||r==null||!r.valid())return p;
-  return new AcousticDsp.Profile(p.low,p.mid,p.high,p.volume*r.gain(),p.mode);
+  return new AcousticDsp.Profile(p.low,p.mid,p.high,p.volume*r.gain(),p.mode,p.curve);
  }
 }

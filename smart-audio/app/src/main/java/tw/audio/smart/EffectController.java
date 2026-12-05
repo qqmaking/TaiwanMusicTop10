@@ -16,8 +16,8 @@ final class EffectController {
  private String status="尚未偵測支援的音訊工作階段";
  EffectController(boolean allowGlobal){this.allowGlobal=allowGlobal;}
  private static final class Owned {
-  final Equalizer eq; final short[] original; final int[] hz;
-  Owned(Equalizer e,short[] original,int[] hz){eq=e;this.original=original;this.hz=hz;}
+  final Equalizer eq; final short[] original; final int[] hz,low,high;
+  Owned(Equalizer e,short[] original,int[] hz,int[] low,int[] high){eq=e;this.original=original;this.hz=hz;this.low=low;this.high=high;}
   void close(){
    try{if(eq.hasControl()){eq.setEnabled(false);for(short i=0;i<original.length;i++)eq.setBandLevel(i,original[i]);}}catch(RuntimeException ignored){}
    try{eq.release();}catch(RuntimeException ignored){}
@@ -37,9 +37,12 @@ final class EffectController {
    // Shared effect engine: an existing active effect belongs to another controller.
    if(!eq.hasControl()||eq.getEnabled()){eq.release();return false;}
    int n=eq.getNumberOfBands();if(n<1||n>64){eq.release();return false;}
-   short[] levels=new short[n];int[] hz=new int[n];
-   for(short i=0;i<n;i++){levels[i]=eq.getBandLevel(i);hz[i]=eq.getCenterFreq(i)/1000;}
-   owned=new Owned(eq,levels,hz);effects.put(id,owned);
+   short[] levels=new short[n];int[] hz=new int[n],low=new int[n],high=new int[n];
+   for(short i=0;i<n;i++){
+    levels[i]=eq.getBandLevel(i);hz[i]=eq.getCenterFreq(i)/1000;
+    try{int[] range=eq.getBandFreqRange(i);if(range!=null&&range.length==2){low[i]=range[0]/1000;high[i]=range[1]/1000;}}catch(RuntimeException ignored){}
+   }
+   owned=new Owned(eq,levels,hz,low,high);effects.put(id,owned);
    // The first applied settings are attenuation-only; never enable a stored positive boost.
    for(short i=0;i<n;i++)eq.setBandLevel(i,(short)0);
    if(eq.setEnabled(true)!=AudioEffect.SUCCESS||!eq.hasControl()||!eq.getEnabled()){release(id);return false;}
@@ -58,7 +61,7 @@ final class EffectController {
   if(!effects.containsKey(0)){
    for(int id:sessions)if(!effects.containsKey(id)&&!refused.contains(id)&&!attach(id))refused.add(id);
   }
-  int applied=0;
+  int applied=0,maxBands=0;
   for(int id:new ArrayList<>(effects.keySet())){
    Owned e=effects.get(id);
    try{
@@ -66,16 +69,16 @@ final class EffectController {
     short[] range=e.eq.getBandLevelRange();
     boolean readback=true;
     for(short i=0;i<e.original.length;i++){
-     int goal=Math.max(range[0],Math.min(Math.min(0,range[1]),ScenePolicy.band(desired,e.hz[i])));
+     int goal=Math.max(range[0],Math.min(Math.min(0,range[1]),ScenePolicy.bandRange(desired,e.hz[i],e.low[i],e.high[i])));
      int current=e.eq.getBandLevel(i);
      int next=Math.min(0,current+Math.max(-60,Math.min(60,goal-current)));
      if(current!=next)e.eq.setBandLevel(i,(short)next);
      if(Math.abs(e.eq.getBandLevel(i)-next)>100)readback=false;
     }
-    if(readback)applied++;
+    if(readback){applied++;maxBands=Math.max(maxBands,e.hz.length);}
    }catch(RuntimeException ex){release(id);if(id==0)globalRefused=true;else refused.add(id);}
   }
-  if(applied>0)status=effects.containsKey(0)?"全域 EQ 參數讀回成功（實際聲路未驗證）":"工作階段 EQ 參數讀回成功："+applied+"（實際聲路未驗證）";
+  if(applied>0)status=(effects.containsKey(0)?"全域 EQ 參數讀回成功":"工作階段 EQ 參數讀回成功："+applied)+"・裝置最多 "+maxBands+" 頻段（實際聲路未驗證）";
   else if(!effects.isEmpty())status="EQ 已建立，但參數讀回未驗證";
   else status="僅分析：裝置未提供可控制的 EQ（已知工作階段 "+sessions.size()+"）";
  }
