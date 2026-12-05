@@ -140,8 +140,9 @@ public final class AutoEqService extends Service {
    spectrum.start();SpectrumMonitor.Snapshot snapshot=spectrum.snapshot();
    spectrumStatus=snapshot.info;
    if(snapshot.state==SpectrumMonitor.State.VALID&&SystemClock.elapsedRealtime()-snapshot.at<=2500){
-    p=SpectrumPolicy.profile(snapshot.bands,game&&!media);dynamic=true;
+    p=LoudnessModel.combine(SpectrumPolicy.profile(snapshot.bands,game&&!media),snapshot.level);dynamic=true;
     levels=String.format(Locale.TAIWAN,"低頻 %.0f%%・中頻 %.0f%%・高頻 %.0f%%（相對頻譜能量）",100*snapshot.bands.low,100*snapshot.bands.mid,100*snapshot.bands.high);
+    if(snapshot.level.valid())levels+=String.format(Locale.TAIWAN,"\n峰值 %.1f・RMS %.1f dBFS・緩慢衰減 %.1f dB",snapshot.level.peakDb,snapshot.level.rmsDb,snapshot.level.gainDb);
    }else if(snapshot.state==SpectrumMonitor.State.UNAVAILABLE){levels="—（基礎 EQ）";}
    else{p=AcousticDsp.ORIGINAL;levels="—";}
   }else{stopSpectrum();spectrumStatus="基礎 EQ：未啟用頻譜或未授予音訊權限";}

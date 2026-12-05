@@ -103,7 +103,7 @@ public final class AudioService extends Service {
  private void analyze(){
   AudioRecord local=null;float[] window=new float[AcousticDsp.WINDOW];short[] read=new short[4096];
   android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-  try(YamnetModel model=new YamnetModel(this)){
+  try(YamnetModel model=new YamnetModel(this);SileroVadModel vad=SileroVadModel.tryOpen(this)){
    if(stop)return;
    int rate=48000,channels=2;
    local=makeRecord(rate,channels);
@@ -127,14 +127,18 @@ public final class AudioService extends Service {
       phase-=rate;window[count++]=(float)(sum/resampleCount);sum=0;resampleCount=0;
       if(count==window.length){
        AcousticDsp.Features f=AcousticDsp.analyze(window);
-       AcousticDsp.Profile p=f.rms<.012?AcousticDsp.ORIGINAL:model.classify(window,onlyGame(),f);
+       boolean game=onlyGame();
+       // Speech detector only receives contiguous, consented PCM; skip silence and game-only material.
+       float speech=f.rms>=.012&&!game&&vad!=null?vad.speechFraction(window):Float.NaN;
+       AcousticDsp.Profile p=f.rms<.012?AcousticDsp.ORIGINAL:model.classify(window,game,f,speech);
        AcousticDsp.Profile decision=gate.accept(p);
        String meter=String.format(java.util.Locale.TAIWAN,"RMS %.1f dBFS · 低頻 %.0f%% · 中頻 %.0f%% · 高頻 %.0f%%",20*Math.log10(Math.max(1e-6,f.rms)),100*f.bass,100*f.mid,100*f.high);
        final boolean audible=f.rms>=.012;
+       final String engine=Float.isFinite(speech)?String.format(java.util.Locale.TAIWAN,"YAMNet＋Silero・語音視窗 %.0f%%",speech*100):"YAMNet（Silero 未啟用或備援）";
        main.post(()->{
         if(stop||controller==null)return;
         lastWindow=SystemClock.elapsedRealtime();levels=meter;scene=ScenePolicy.name(decision.mode);
-        captureStatus=audible?"已取得播放音訊・AI 推論完成":"靜音或來源不允許擷取";
+        captureStatus=audible?"已取得播放音訊・"+engine:"靜音或來源不允許擷取";
         controller.set(decision);effectStatus=controller.status();
        });
        Arrays.fill(window,0);count=phase=resampleCount=0;sum=0;skip=rate*3;

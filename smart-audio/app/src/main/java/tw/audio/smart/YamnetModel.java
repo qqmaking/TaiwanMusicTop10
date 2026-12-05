@@ -37,10 +37,10 @@ final class YamnetModel implements AutoCloseable {
   }catch(IOException|RuntimeException e){loaded.close();throw e;}
   interpreter=loaded;
  }
- AcousticDsp.Profile classify(float[] pcm,boolean game,AcousticDsp.Features features){
+ AcousticDsp.Profile classify(float[] pcm,boolean game,AcousticDsp.Features features,float vad){
   input.clear();for(float value:pcm)input.putFloat(Math.max(-1,Math.min(1,value)));input.rewind();
   interpreter.run(input,output);
-  return ScenePolicy.choose(output[0],labels,features,game);
+  return ScenePolicy.choose(output[0],labels,features,game,vad);
  }
  @Override public void close(){interpreter.close();}
 }
