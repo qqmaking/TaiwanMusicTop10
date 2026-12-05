@@ -17,13 +17,13 @@ if [[ -n "${SMART_AUDIO_KEYSTORE_B64:-}" && -n "${SMART_AUDIO_STORE_PASSWORD:-}"
  printf '%s' "$SMART_AUDIO_KEYSTORE_B64" | base64 --decode > "$TMP/key.p12"
  ALIAS="${SMART_AUDIO_KEY_ALIAS:-smartaudio}"
  export SMART_AUDIO_KEY_PASSWORD="${SMART_AUDIO_KEY_PASSWORD:-$SMART_AUDIO_STORE_PASSWORD}"
- APK=dist/AISmartAudio-1.2.0.apk
+ APK=dist/AISmartAudio-1.2.1.apk
 else
  ALIAS=smartaudio-test
  export SMART_AUDIO_STORE_PASSWORD="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
  export SMART_AUDIO_KEY_PASSWORD="$SMART_AUDIO_STORE_PASSWORD"
  keytool -genkeypair -keystore "$TMP/key.p12" -storetype PKCS12 -storepass:env SMART_AUDIO_STORE_PASSWORD -keypass:env SMART_AUDIO_KEY_PASSWORD -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=AI Smart Audio Test,C=TW'
- APK=dist/AISmartAudio-1.2.0-test.apk
+ APK=dist/AISmartAudio-1.2.1-test.apk
 fi
 "$TOOL/zipalign" -f -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk "$TMP/aligned.apk"
 "$TOOL/apksigner" sign --ks "$TMP/key.p12" --ks-key-alias "$ALIAS" --ks-pass env:SMART_AUDIO_STORE_PASSWORD --key-pass env:SMART_AUDIO_KEY_PASSWORD --out "$APK" "$TMP/aligned.apk"
@@ -56,6 +56,6 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 print("Verified model hash, labels, ARM64-only and 16KB alignment PASSED")
 PY
 # Include corresponding project source, model assets, and license, excluding build outputs and keys.
-tar -czf dist/AISmartAudio-1.2.0-source.tar.gz settings.gradle build.gradle gradle.properties prepare_model.py build-release.sh SceneSmokeTest.java AutoSmokeTest.java SpectrumSmokeTest.java README.md app/build.gradle app/src
+tar -czf dist/AISmartAudio-1.2.1-source.tar.gz settings.gradle build.gradle gradle.properties prepare_model.py build-release.sh SceneSmokeTest.java AutoSmokeTest.java SpectrumSmokeTest.java README.md app/build.gradle app/src
 (cd dist; sha256sum *.apk *.tar.gz > SHA256SUMS.txt)
 echo "SmartAudio signed APK verified: $APK"

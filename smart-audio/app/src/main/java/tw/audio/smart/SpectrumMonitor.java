@@ -20,6 +20,7 @@ final class SpectrumMonitor {
  private volatile Snapshot latest=new Snapshot(State.WAITING,null,"等待媒體頻譜");
  // Worker-thread only:
  private Visualizer visualizer;
+ private boolean enabledByUs;
  private byte[] fft;
  private SpectrumPolicy.Bands smoothed;
  private int good;
@@ -50,7 +51,8 @@ final class SpectrumMonitor {
  }
  private void release(){
   Visualizer v=visualizer;visualizer=null;
-  if(v!=null){try{v.setEnabled(false);}catch(RuntimeException ignored){}try{v.release();}catch(RuntimeException ignored){}}
+  boolean owned=enabledByUs;enabledByUs=false;
+  if(v!=null){if(owned)try{v.setEnabled(false);}catch(RuntimeException ignored){}try{v.release();}catch(RuntimeException ignored){}}
   if(fft!=null)Arrays.fill(fft,(byte)0);fft=null;smoothed=null;good=0;
  }
  private void open(){
@@ -64,6 +66,7 @@ final class SpectrumMonitor {
   if(v.setCaptureSize(cap)!=Visualizer.SUCCESS)throw new IllegalStateException("capture size rejected");
   if(v.setScalingMode(Visualizer.SCALING_MODE_AS_PLAYED)!=Visualizer.SUCCESS)throw new IllegalStateException("scaling unsupported");
   if(v.setEnabled(true)!=Visualizer.SUCCESS)throw new IllegalStateException("enable rejected");
+  enabledByUs=true;
   fft=new byte[v.getCaptureSize()];
  }
  private void poll(int token){
