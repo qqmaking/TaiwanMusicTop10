@@ -2,6 +2,8 @@
 package tw.audio.smart;
 
 import android.app.*;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.content.*;
 import android.content.pm.ServiceInfo;
 import android.media.*;
@@ -9,16 +11,17 @@ import android.media.audiofx.AudioEffect;
 import android.os.*;
 import java.util.*;
 
-/** User-enabled, non-capturing background EQ. No MediaProjection or AudioRecord in this service. */
+/** User-enabled spectrum-aware EQ, no MediaProjection or AudioRecord in this service. */
 public final class AutoEqService extends Service {
  static final String START="tw.audio.smart.AUTO_START",STOP="tw.audio.smart.AUTO_STOP";
  static final int NOTIFICATION=102;
  static volatile boolean running;
- static volatile String status="自啟動尚未啟用",effectStatus="未套用基礎 EQ",scene="原音";
+ static volatile String status="自啟動尚未啟用",effectStatus="未套用 EQ",scene="原音",spectrumStatus="未啟動頻譜分析",levels="—";
  private static AutoEqService current; // Accessed only on the main looper.
  private final Handler main=new Handler(Looper.getMainLooper());
  private final LinkedHashSet<Integer> knownSessions=new LinkedHashSet<>();
  private EffectController controller;
+ private SpectrumMonitor spectrum;
  private AudioManager manager;
  private boolean registered,playbackRegistered,deviceRegistered,destroying,global;
  private boolean media,game,blocked;
@@ -46,7 +49,7 @@ public final class AutoEqService extends Service {
  private final Runnable tick=new Runnable(){public void run(){
   if(destroying)return;
   if(!AutoPreferences.allowed(AutoEqService.this)){stopSelf();return;}
-  // Only active EQ needs smoothing; no CPU audio sampling or AI inference in this service.
+  // Poll controls only while eligible; Visualizer runs on a background worker.
   evaluate();
   main.postDelayed(this,AudioService.running?2000:media||game?600:2500);
  }};
@@ -57,6 +60,7 @@ public final class AutoEqService extends Service {
  static void suspendForAi(){if(current!=null)current.releaseForAi();}
  static void resumeAfterAi(){if(current!=null)current.evaluate();}
  private void releaseForAi(){
+  stopSpectrum();
   if(controller!=null){controller.shutdown();controller=null;}
   lastMode=-1;status="已切換至 AI 分析，基礎 EQ 已釋放";effectStatus="AI 處理中";scene="原音";
  }
@@ -65,8 +69,8 @@ public final class AutoEqService extends Service {
   PendingIntent open=PendingIntent.getActivity(this,30,new Intent(this,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
   PendingIntent end=PendingIntent.getService(this,31,new Intent(this,AutoEqService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
   return new Notification.Builder(this,AudioService.CHANNEL).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("AI Smart Audio・自啟動")
-   .setContentText("基礎 EQ 待命，不擷取音訊；AI 需另外授權").setOngoing(true).setContentIntent(open)
-   .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,"停止基礎 EQ",end).build()).build();
+   .setContentText("免螢幕共享智慧 EQ；視系統支援分析頻譜").setOngoing(true).setContentIntent(open)
+   .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,"停止音效",end).build()).build();
  }
  @Override public int onStartCommand(Intent i,int flags,int id){
   if(i!=null&&STOP.equals(i.getAction())){AutoPreferences.pause(this);stopSelf();return START_NOT_STICKY;}
@@ -104,35 +108,52 @@ public final class AutoEqService extends Service {
   }
   boolean change=m!=media||g!=game||b!=blocked;
   media=m;game=g;blocked=b;
-  if(change&&controller!=null)controller.retryUnavailable();
+  if(change){if(controller!=null)controller.retryUnavailable();if(spectrum!=null)spectrum.restart();}
   evaluate();
  }
  private void routeChanged(){
   if(destroying)return;
   // Reacquire only on a real route change rather than polling for unsupported effects.
   if(controller!=null)controller.retryUnavailable();
+  if(spectrum!=null)spectrum.restart();
   evaluate();
  }
- private void dropController(){if(controller!=null){controller.shutdown();controller=null;}lastMode=-1;}
+ private void stopSpectrum(){if(spectrum!=null)spectrum.stop();spectrumStatus="頻譜分析暫停";levels="—";}
+ private void dropController(){stopSpectrum();if(controller!=null){controller.shutdown();controller=null;}lastMode=-1;}
  private void evaluate(){
   if(destroying||!running)return;
   if(!AutoPreferences.allowed(this)){dropController();return;}
   if(AudioService.running){releaseForAi();return;}
-  if(!AutoPolicy.shouldApply(true,false,false,media,game,blocked)){
+  boolean unsafe=blocked;
+  try{unsafe|=manager.getMode()!=AudioManager.MODE_NORMAL;}catch(RuntimeException e){unsafe=true;}
+  if(!AutoPolicy.shouldApply(true,false,false,media,game,unsafe)){
+   stopSpectrum();
    if(controller!=null&&lastMode!=0){controller.set(AcousticDsp.ORIGINAL);lastMode=0;}
-   status=blocked?"非媒體音訊／混合情境，保留原音":"自啟動待命，等待媒體或遊戲";
+   status=unsafe?"非媒體音訊／混合情境，保留原音":"自啟動待命，等待媒體或遊戲";
    scene="原音";effectStatus="未套用基礎 EQ";
    return;
   }
-  AcousticDsp.Profile p=AutoPolicy.baseline(media,game,blocked);
+  AcousticDsp.Profile p=AutoPolicy.baseline(media,game,unsafe);
+  boolean dynamic=false;
+  if(AutoPreferences.spectrum(this)&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){
+   if(spectrum==null)spectrum=new SpectrumMonitor();
+   spectrum.start();SpectrumMonitor.Snapshot snapshot=spectrum.snapshot();
+   spectrumStatus=snapshot.info;
+   if(snapshot.state==SpectrumMonitor.State.VALID&&SystemClock.elapsedRealtime()-snapshot.at<=2500){
+    p=SpectrumPolicy.profile(snapshot.bands,game&&!media);dynamic=true;
+    levels=String.format(Locale.TAIWAN,"低頻 %.0f%%・中頻 %.0f%%・高頻 %.0f%%（相對頻譜能量）",100*snapshot.bands.low,100*snapshot.bands.mid,100*snapshot.bands.high);
+   }else if(snapshot.state==SpectrumMonitor.State.UNAVAILABLE){levels="—（基礎 EQ）";}
+   else{p=AcousticDsp.ORIGINAL;levels="—";}
+  }else{stopSpectrum();spectrumStatus="基礎 EQ：未啟用頻譜或未授予音訊權限";}
   if(controller==null){
    controller=new EffectController(global);
    for(int id:knownSessions)controller.open(id);
    lastMode=-1;
   }
-  if(lastMode!=p.mode){controller.set(p);lastMode=p.mode;}else controller.tick();
-  status="基礎 EQ 自動模式（無 AI 擷取）";
-  scene=p.mode==4?"遊戲・基礎 EQ":"媒體・基礎 EQ";
+  // The mode may be unchanged while the measured spectrum and safe attenuation change.
+  controller.set(p);lastMode=p.mode;
+  status=dynamic?"免螢幕共享・自適應頻譜 EQ":"免螢幕共享・基礎 EQ／原音";
+  scene=p.mode==7?"遊戲・頻譜 EQ":p.mode==6?"媒體・頻譜 EQ":p.mode==4?"遊戲・基礎 EQ":p.mode==5?"媒體・基礎 EQ":"原音";
   effectStatus=controller.status();
  }
  @Override public void onDestroy(){
@@ -142,7 +163,7 @@ public final class AutoEqService extends Service {
    if(playbackRegistered)try{manager.unregisterAudioPlaybackCallback(playback);}catch(RuntimeException ignored){}
    if(deviceRegistered)try{manager.unregisterAudioDeviceCallback(devices);}catch(RuntimeException ignored){}
   }
-  dropController();knownSessions.clear();
+  dropController();if(spectrum!=null){spectrum.close();spectrum=null;}knownSessions.clear();
   if(current==this){current=null;running=false;}
   if(!status.startsWith("自啟動失敗"))status=AutoPreferences.enabled(this)?"基礎 EQ 已停止":"自啟動尚未啟用";
   scene="原音";effectStatus="已釋放基礎 EQ";stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
