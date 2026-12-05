@@ -16,13 +16,14 @@ public final class PerceptualSmokeTest {
   java.util.Arrays.fill(counts,1);java.util.Arrays.fill(flat,1);one[8]=100;
   check(new PerceptualPolicy.Detail(one,counts).entropy<1e-8,"single band low entropy");
   check(new PerceptualPolicy.Detail(flat,counts).entropy>.99,"uniform high entropy");
-  double[] energy=new double[31];java.util.Arrays.fill(energy,5);energy[9]=1000;energy[10]=100;energy[12]=40;
+  double[] energy=new double[31];java.util.Arrays.fill(energy,5);energy[12]=1000;energy[13]=100;energy[15]=40;
   PerceptualPolicy.Detail rich=new PerceptualPolicy.Detail(energy,counts);
   PerceptualPolicy.Curve c=PerceptualPolicy.curve(rich,false,.2);
-  check(c.at(9)<-.3,"prominent masker attenuation");
+  check(c.at(12)<-.3,"prominent masker attenuation with adjacent speech-range energy");
+  check(PerceptualPolicy.curve(rich,true,.2).at(12)<=c.at(12),"game masking strength no weaker");
   check(PerceptualPolicy.equalLoudnessHint(1800,.1)<0&&PerceptualPolicy.equalLoudnessHint(1800,.8)==0&&PerceptualPolicy.equalLoudnessHint(1800,Double.NaN)==0,"quiet setting only, not SPL");
-  counts[9]=0;PerceptualPolicy.Curve missing=PerceptualPolicy.curve(new PerceptualPolicy.Detail(energy,counts),false,.2);
-  check(missing.at(9)==0,"unresolved band neutral");
+  counts[12]=0;PerceptualPolicy.Curve missing=PerceptualPolicy.curve(new PerceptualPolicy.Detail(energy,counts),false,.2);
+  check(missing.at(12)==0,"unresolved band neutral");
   AcousticDsp.Profile p=SpectrumPolicy.profile(b,false,.25);
   check(p.curve!=null,"fine curve applied");
   AcousticDsp.Profile fused=LoudnessModel.combine(p,new LoudnessModel.Reading(-1,-6,-1));
