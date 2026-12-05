@@ -6,7 +6,7 @@ import android.os.*;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Explicitly authorized, FFT-only output-mix visualization. Never creates a projection or AudioRecord. */
+/** Explicitly authorized, FFT-only output-mix visualization and system peak/RMS meter. */
 final class SpectrumMonitor {
  enum State { WAITING, VALID, SILENT, UNAVAILABLE }
  static final class Snapshot {

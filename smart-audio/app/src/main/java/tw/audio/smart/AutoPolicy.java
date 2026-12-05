@@ -4,8 +4,8 @@ package tw.audio.smart;
 /** Pure state/policy functions used by boot and live playback callbacks. */
 final class AutoPolicy {
  static boolean shouldRun(boolean enabled,boolean paused){return enabled&&!paused;}
- static boolean shouldApply(boolean enabled,boolean paused,boolean ai,boolean media,boolean game,boolean blocked){
-  return shouldRun(enabled,paused)&&!ai&&!blocked&&(media||game);
+ static boolean shouldApply(boolean enabled,boolean paused,boolean media,boolean game,boolean blocked){
+  return shouldRun(enabled,paused)&&!blocked&&(media||game);
  }
  static AcousticDsp.Profile baseline(boolean media,boolean game,boolean blocked){
   if(blocked||(!media&&!game))return AcousticDsp.ORIGINAL;

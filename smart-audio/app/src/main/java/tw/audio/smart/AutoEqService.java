@@ -11,13 +11,16 @@ import android.media.audiofx.AudioEffect;
 import android.os.*;
 import java.util.*;
 
-/** User-enabled spectrum-aware EQ, no MediaProjection or AudioRecord in this service. */
+/** User-enabled EQ based on the Android Visualizer output spectrum. */
 public final class AutoEqService extends Service {
  static final String START="tw.audio.smart.AUTO_START",STOP="tw.audio.smart.AUTO_STOP";
  static final int NOTIFICATION=102;
+ static final String CHANNEL="audio_analysis";
+ static void channel(Context c){
+  c.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL,"智慧音效背景服務",NotificationManager.IMPORTANCE_LOW));
+ }
  static volatile boolean running;
  static volatile String status="自啟動尚未啟用",effectStatus="未套用 EQ",scene="原音",spectrumStatus="未啟動頻譜分析",levels="—";
- private static AutoEqService current; // Accessed only on the main looper.
  private final Handler main=new Handler(Looper.getMainLooper());
  private final LinkedHashSet<Integer> knownSessions=new LinkedHashSet<>();
  private EffectController controller;
@@ -51,24 +54,16 @@ public final class AutoEqService extends Service {
   if(!AutoPreferences.allowed(AutoEqService.this)){stopSelf();return;}
   // Poll controls only while eligible; Visualizer runs on a background worker.
   evaluate();
-  main.postDelayed(this,AudioService.running?2000:media||game?600:2500);
+  main.postDelayed(this,media||game?600:2500);
  }};
  @Override public IBinder onBind(Intent i){return null;}
  static void start(Context c){c.startForegroundService(new Intent(c,AutoEqService.class).setAction(START));}
  static void stop(Context c){c.stopService(new Intent(c,AutoEqService.class));}
- static Set<Integer> sessionsForAi(){return current==null?Collections.emptySet():new LinkedHashSet<>(current.knownSessions);}
- static void suspendForAi(){if(current!=null)current.releaseForAi();}
- static void resumeAfterAi(){if(current!=null)current.evaluate();}
- private void releaseForAi(){
-  stopSpectrum();
-  if(controller!=null){controller.shutdown();controller=null;}
-  lastMode=-1;status="已切換至 AI 分析，基礎 EQ 已釋放";effectStatus="AI 處理中";scene="原音";
- }
  private Notification notification(){
-  AudioService.channel(this);
+  channel(this);
   PendingIntent open=PendingIntent.getActivity(this,30,new Intent(this,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
   PendingIntent end=PendingIntent.getService(this,31,new Intent(this,AutoEqService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-  return new Notification.Builder(this,AudioService.CHANNEL).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("AI Smart Audio・自啟動")
+  return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("AI Smart Audio・自啟動")
    .setContentText("免螢幕共享智慧 EQ；視系統支援分析頻譜").setOngoing(true).setContentIntent(open)
    .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,"停止音效",end).build()).build();
  }
@@ -77,7 +72,7 @@ public final class AutoEqService extends Service {
   if(!AutoPreferences.allowed(this)){stopSelf();return START_NOT_STICKY;}
   try{
    // This service's declared use is continuous user-requested external EQ control,
-   // not media playback or projection. On Android 14+ specialUse is required.
+   // not media playback. On Android 14+ specialUse is required.
    startForeground(NOTIFICATION,notification(),Build.VERSION.SDK_INT>=34?ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE:0);
    boolean newGlobal=AutoPreferences.global(this);
    if(running){
@@ -85,7 +80,7 @@ public final class AutoEqService extends Service {
     evaluate();return START_STICKY;
    }
    global=newGlobal;manager=getSystemService(AudioManager.class);
-   current=this;running=true;destroying=false;lastMode=-1;
+   running=true;destroying=false;lastMode=-1;
    IntentFilter f=new IntentFilter();f.addAction(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION);f.addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION);
    if(Build.VERSION.SDK_INT>=33)registerReceiver(sessions,f,Context.RECEIVER_EXPORTED);else registerReceiver(sessions,f);
    registered=true;
@@ -123,10 +118,9 @@ public final class AutoEqService extends Service {
  private void evaluate(){
   if(destroying||!running)return;
   if(!AutoPreferences.allowed(this)){dropController();return;}
-  if(AudioService.running){releaseForAi();return;}
   boolean unsafe=blocked;
   try{unsafe|=manager.getMode()!=AudioManager.MODE_NORMAL;}catch(RuntimeException e){unsafe=true;}
-  if(!AutoPolicy.shouldApply(true,false,false,media,game,unsafe)){
+  if(!AutoPolicy.shouldApply(true,false,media,game,unsafe)){
    stopSpectrum();
    if(controller!=null&&lastMode!=0){controller.set(AcousticDsp.ORIGINAL);lastMode=0;}
    status=unsafe?"非媒體音訊／混合情境，保留原音":"自啟動待命，等待媒體或遊戲";
@@ -165,7 +159,7 @@ public final class AutoEqService extends Service {
    if(deviceRegistered)try{manager.unregisterAudioDeviceCallback(devices);}catch(RuntimeException ignored){}
   }
   dropController();if(spectrum!=null){spectrum.close();spectrum=null;}knownSessions.clear();
-  if(current==this){current=null;running=false;}
+  running=false;
   if(!status.startsWith("自啟動失敗"))status=AutoPreferences.enabled(this)?"基礎 EQ 已停止":"自啟動尚未啟用";
   scene="原音";effectStatus="已釋放基礎 EQ";stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
  }

@@ -21,9 +21,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - name: Android SDK 36
         shell: bash
         run: |
@@ -38,7 +35,7 @@ jobs:
             "$MANAGER" --sdk_root="$SDK" 'platforms;android-36'
           fi
           test -s "$SDK/platforms/android-36/android.jar"
-      - name: Test, build and verify ARM64 APK
+      - name: Test, build and audit no-sharing APK
         env:
           SMART_AUDIO_KEYSTORE_B64: ${{ secrets.SMART_AUDIO_KEYSTORE_B64 }}
           SMART_AUDIO_STORE_PASSWORD: ${{ secrets.SMART_AUDIO_STORE_PASSWORD }}
@@ -64,4 +61,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "smart-audio-1.3.0-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "AI Smart Audio 1.3.0 (ARM64)" --notes "Independent Android audio analyzer: default no-projection Visualizer FFT spectral EQ, explicit permission, background worker, boot auto-start, conservative baseline fallback, idle/nonmedia safeguards, peak/RMS bounded level adaptation and optional YAMNet plus official Silero VAD advanced mode with explicit projection consent, conditional session EQ and optional experimental session 0. Visualizer and actual audio effect support depend on OEM; full AI remains opt-in. No root, no microphone source, no uploads, no audio file storage. Cannot guarantee system-wide processing; physical output and device compatibility remain untested. Test signing may require uninstall for updates."
+          gh release create "smart-audio-1.4.0-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "AI Smart Audio 1.4.0 (No Screen Sharing)" --notes "Complete removal of all screen-sharing services, consent entry points, continuous PCM capture and unused YAMNet/Silero models. Only system Visualizer FFT and peak/RMS, adaptive EQ and boot startup remain. Source and packaged DEX/manifest audited; no native libraries (ARM64 compatible). No internet, microphone recording or audio file storage. Device support and actual output remain unverified; Android audio permission and foreground notification may still appear. Test signing may require uninstall for updates."
