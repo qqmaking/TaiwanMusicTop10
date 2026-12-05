@@ -11,8 +11,9 @@ java -cp "$RUNNER_TEMP/audio-tests" tw.audio.smart.SpectrumSmokeTest
 javac -encoding UTF-8 -cp "$RUNNER_TEMP/audio-tests" -d "$RUNNER_TEMP/audio-tests" app/src/main/java/tw/audio/smart/LoudnessModel.java ModelFusionSmokeTest.java
 java -cp "$RUNNER_TEMP/audio-tests" tw.audio.smart.ModelFusionSmokeTest
 python3 prepare_model.py .
+python3 -c 'import sys; assert sys.version_info[:2] == (3,12), sys.version'
 python3 -m venv "$RUNNER_TEMP/smart-audio-model-check"
-"$RUNNER_TEMP/smart-audio-model-check/bin/pip" install --disable-pip-version-check 'numpy==2.2.6' 'onnxruntime==1.23.2'
+"$RUNNER_TEMP/smart-audio-model-check/bin/pip" install --disable-pip-version-check --only-binary=:all: 'numpy==2.2.6' 'onnxruntime==1.23.2'
 "$RUNNER_TEMP/smart-audio-model-check/bin/python" prepare_silero.py .
 gradle --no-daemon :app:assembleRelease --stacktrace
 SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
