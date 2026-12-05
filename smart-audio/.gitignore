@@ -1,0 +1,5 @@
+app/build/
+app/src/main/assets/audio_ai/
+.gradle/
+dist/
+local.properties
