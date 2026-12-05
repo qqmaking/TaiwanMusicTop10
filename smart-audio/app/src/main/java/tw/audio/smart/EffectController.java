@@ -23,8 +23,9 @@ final class EffectController {
    try{eq.release();}catch(RuntimeException ignored){}
   }
  }
- void open(int id){if(id<=0||sessions.size()>=12)return;if(sessions.add(id))refused.remove(id);tick();}
+ void open(int id){if(id<=0||sessions.size()>=12&&!sessions.contains(id))return;if(sessions.add(id))refused.remove(id);tick();}
  void close(int id){sessions.remove(id);refused.remove(id);release(id);}
+ void retryUnavailable(){globalRefused=false;refused.clear();}
  void set(AcousticDsp.Profile p){desired=p;tick();}
  private void release(int id){Owned e=effects.remove(id);if(e!=null)e.close();}
  private void releaseAll(){for(Integer id:new ArrayList<>(effects.keySet()))release(id);}
@@ -67,8 +68,8 @@ final class EffectController {
     for(short i=0;i<e.original.length;i++){
      int goal=Math.max(range[0],Math.min(Math.min(0,range[1]),ScenePolicy.band(desired,e.hz[i])));
      int current=e.eq.getBandLevel(i);
-     int next=current+Math.max(-60,Math.min(60,goal-current));
-     e.eq.setBandLevel(i,(short)next);
+     int next=Math.min(0,current+Math.max(-60,Math.min(60,goal-current)));
+     if(current!=next)e.eq.setBandLevel(i,(short)next);
      if(Math.abs(e.eq.getBandLevel(i)-next)>100)readback=false;
     }
     if(readback)applied++;

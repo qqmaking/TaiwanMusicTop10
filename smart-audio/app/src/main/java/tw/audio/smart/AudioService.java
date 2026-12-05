@@ -46,7 +46,7 @@ public final class AudioService extends Service {
  }
  @Override public int onStartCommand(Intent i,int flags,int id){
   if(i==null){stopSelf();return START_NOT_STICKY;}
-  if(STOP.equals(i.getAction())){finish("已停止");return START_NOT_STICKY;}
+  if(STOP.equals(i.getAction())){AutoPreferences.pause(this);AutoEqService.stop(this);finish("已停止");return START_NOT_STICKY;}
   if(!START.equals(i.getAction())||running){return START_NOT_STICKY;}
   stop=false;captureStatus="正在取得 Android 音訊授權";effectStatus="未套用音效";scene="原音";levels="—";
   try{
@@ -60,7 +60,10 @@ public final class AudioService extends Service {
    projection=getSystemService(MediaProjectionManager.class).getMediaProjection(Activity.RESULT_OK,data);
    if(projection==null)throw new SecurityException("Projection denied");
    projection.registerCallback(callback,main);
+   // Release baseline control synchronously before creating any AI effect.
+   running=true;AutoEqService.suspendForAi();
    controller=new EffectController(i.getBooleanExtra("global",false));
+   for(int session:AutoEqService.sessionsForAi())controller.open(session);
    IntentFilter f=new IntentFilter();f.addAction(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION);f.addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION);
    if(Build.VERSION.SDK_INT>=33)registerReceiver(sessions,f,Context.RECEIVER_EXPORTED);else registerReceiver(sessions,f);
    registered=true;
@@ -99,6 +102,7 @@ public final class AudioService extends Service {
  }
  private void analyze(){
   AudioRecord local=null;float[] window=new float[AcousticDsp.WINDOW];short[] read=new short[4096];
+  android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
   try(YamnetModel model=new YamnetModel(this)){
    if(stop)return;
    int rate=48000,channels=2;
@@ -123,7 +127,7 @@ public final class AudioService extends Service {
       phase-=rate;window[count++]=(float)(sum/resampleCount);sum=0;resampleCount=0;
       if(count==window.length){
        AcousticDsp.Features f=AcousticDsp.analyze(window);
-       AcousticDsp.Profile p=f.rms<.012?AcousticDsp.ORIGINAL:model.classify(window,onlyGame());
+       AcousticDsp.Profile p=f.rms<.012?AcousticDsp.ORIGINAL:model.classify(window,onlyGame(),f);
        AcousticDsp.Profile decision=gate.accept(p);
        String meter=String.format(java.util.Locale.TAIWAN,"RMS %.1f dBFS · 低頻 %.0f%% · 中頻 %.0f%% · 高頻 %.0f%%",20*Math.log10(Math.max(1e-6,f.rms)),100*f.bass,100*f.mid,100*f.high);
        final boolean audible=f.rms>=.012;
@@ -152,6 +156,7 @@ public final class AudioService extends Service {
   AudioRecord r=recorder;if(r!=null)try{r.stop();}catch(RuntimeException ignored){}
   if(projection!=null){try{projection.unregisterCallback(callback);projection.stop();}catch(RuntimeException ignored){}projection=null;}
   scene="原音";effectStatus="已釋放本套件 EQ";stopForeground(STOP_FOREGROUND_REMOVE);
+  AutoEqService.resumeAfterAi();
   super.onDestroy();
  }
 }
