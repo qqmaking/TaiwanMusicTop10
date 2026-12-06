@@ -45,7 +45,7 @@ public final class MainActivity extends Activity {
   scroll.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets x=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(x.left,x.top,x.right,x.bottom);}return insets;});
   setContentView(scroll);
   root.addView(label("開機自啟動管理中心",27,0xffe6f2f0));
-  root.addView(label("V2.2.0・模組化開機任務・免 Root",14,0xff9cb9bb));
+  root.addView(label("V2.2.1・模組化開機任務・免 Root",14,0xff9cb9bb));
   Switch master=new Switch(this);master.setText("開機任務總開關");master.setTextColor(0xffe6f2f0);master.setChecked(BootPrefs.master(this));
   master.setOnCheckedChangeListener((v,c)->{
    BootPrefs.master(this,c);
