@@ -26,10 +26,13 @@ if mode=="source":
  assert w.get(ns+"permission")=="android.permission.BIND_WALLPAPER" and w.get(ns+"exported")=="true"
  perms={p.get(ns+"name") for p in m.findall("uses-permission")}
  assert {"android.permission.INTERNET","android.permission.PACKAGE_USAGE_STATS","android.permission.SYSTEM_ALERT_WINDOW"}<=perms
- assert "android.permission.QUERY_ALL_PACKAGES" not in perms
+ assert "android.permission.ACCESS_NETWORK_STATE" in perms
+ assert not ({"android.permission.QUERY_ALL_PACKAGES","android.permission.CHANGE_NETWORK_STATE","android.permission.CHANGE_WIFI_STATE","android.permission.BIND_VPN_SERVICE"}&perms)
  assert app.get(ns+"usesCleartextTraffic")=="false"
  for p in root.rglob("*.java"):
-  if "tw/audio/smart" in p.as_posix():assert "TYPE_APPLICATION_OVERLAY" not in p.read_text(),p
+  s=p.read_text()
+  if "tw/audio/smart" in p.as_posix():assert "TYPE_APPLICATION_OVERLAY" not in s,p
+  for token in ("bindProcessToNetwork(","requestNetwork(","VpnService","setWifiEnabled("):assert token not in s,(p,token)
  for name in ("BootReceiver.java","BootCoordinator.java"):
   src=(root/"java/tw/audio/smart"/name).read_text()
   assert "startActivity(" not in src and "startActivities(" not in src,name
@@ -46,8 +49,8 @@ elif mode=="apk":
    assert not n.lower().endswith((".onnx",".tflite",".pt",".apk")),("unused model or nested APK",n)
   assert any(b"Landroid/media/audiofx/Visualizer;" in z.read(n) for n in dex)
  manifest=pathlib.Path(sys.argv[3]).read_text()
- for token in ("FOREGROUND_SERVICE_MEDIA_PROJECTION","mediaProjection","tw.audio.smart.AudioService","android.permission.QUERY_ALL_PACKAGES"):assert token not in manifest,token
- assert all(t in manifest for t in ("FOREGROUND_SERVICE_SPECIAL_USE","BOOT_COMPLETED","AutoEqService","TickerService","LockNewsWallpaper","BIND_WALLPAPER","android.permission.INTERNET","android.permission.PACKAGE_USAGE_STATS","android.permission.SYSTEM_ALERT_WINDOW"))
+ for token in ("FOREGROUND_SERVICE_MEDIA_PROJECTION","mediaProjection","tw.audio.smart.AudioService","android.permission.QUERY_ALL_PACKAGES","android.permission.CHANGE_NETWORK_STATE","android.permission.CHANGE_WIFI_STATE","android.permission.BIND_VPN_SERVICE"):assert token not in manifest,token
+ assert all(t in manifest for t in ("FOREGROUND_SERVICE_SPECIAL_USE","BOOT_COMPLETED","AutoEqService","TickerService","LockNewsWallpaper","BIND_WALLPAPER","android.permission.INTERNET","android.permission.ACCESS_NETWORK_STATE","android.permission.PACKAGE_USAGE_STATS","android.permission.SYSTEM_ALERT_WINDOW"))
  print("APK audit: no screen-sharing permission, service, capture API, unused models or native libraries; ARM64-compatible Java/Dex PASSED")
 else:
  raise ValueError(mode)

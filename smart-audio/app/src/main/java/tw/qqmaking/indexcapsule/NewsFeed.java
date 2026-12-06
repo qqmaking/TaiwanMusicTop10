@@ -33,8 +33,9 @@ final class NewsFeed {
  for(Item n:rows){String key=n.title.replaceAll("[\\p{Punct}\\p{P}\\s]","").toLowerCase(Locale.ROOT);if(!key.isEmpty()&&seen.add(key)){result.add(n);if(result.size()>=LIMIT)break;}}
  if(result.isEmpty())throw new IOException("No valid news headlines");return result;
  }
- static Snapshot fetch()throws Exception {HttpURLConnection c=(HttpURLConnection)new URL(RSS).openConnection();c.setConnectTimeout(7000);c.setReadTimeout(7000);c.setUseCaches(false);c.setRequestProperty("Accept","application/rss+xml, application/xml, text/xml");c.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36");
- try{if(c.getResponseCode()!=200)throw new IOException("HTTP "+c.getResponseCode());ByteArrayOutputStream out=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] b=new byte[4096];for(int n;(n=in.read(b))!=-1;){out.write(b,0,n);if(out.size()>2000000)throw new IOException("RSS too large");}}return new Snapshot(parse(new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8)),System.currentTimeMillis());}finally{c.disconnect();}}
+ static Snapshot fetch()throws Exception {
+  return new Snapshot(parse(NetworkTuning.get(RSS,null,"application/rss+xml, application/xml, text/xml",2000000)),System.currentTimeMillis());
+ }
  static Snapshot load(SharedPreferences p){try{JSONObject o=new JSONObject(p.getString("news_cache",""));JSONArray a=o.getJSONArray("items");ArrayList<Item> rows=new ArrayList<>();for(int i=0;i<a.length()&&i<LIMIT;i++){JSONObject j=a.getJSONObject(i);rows.add(new Item(j.getString("title"),j.optString("source"),j.getLong("published")));}return new Snapshot(rows,o.getLong("fetched"));}catch(Exception e){return new Snapshot(Collections.emptyList(),0);}}
  static void save(SharedPreferences p,Snapshot snapshot){try{JSONArray a=new JSONArray();for(Item n:snapshot.items)a.put(new JSONObject().put("title",n.title).put("source",n.source).put("published",n.published));p.edit().putString("news_cache",new JSONObject().put("fetched",snapshot.fetchedAt).put("items",a).toString()).apply();}catch(Exception ignored){}}
  static String time(long value){SimpleDateFormat f=new SimpleDateFormat("MM/dd HH:mm",Locale.TAIWAN);f.setTimeZone(TimeZone.getTimeZone("Asia/Taipei"));return f.format(new Date(value));}

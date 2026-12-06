@@ -10,11 +10,13 @@ import android.view.*;
 import android.widget.*;
 import java.util.Set;
 import tw.qqmaking.indexcapsule.TickerModule;
+import tw.qqmaking.indexcapsule.NetworkTuning;
 
 public final class MainActivity extends Activity {
  private static final int NOTIFY=13,SPECTRUM=14;
  private final Handler main=new Handler(Looper.getMainLooper());
- private TextView capture,mode,effect,levels,autoStatus,bootReport,shortcutCount,tickerStatus;
+ private TextView capture,mode,effect,levels,autoStatus,bootReport,shortcutCount,tickerStatus,networkStatus;
+ private long lastNetworkStatus;
  private LinearLayout shortcutList;
  private Button start,stop;
  private Switch global,auto,spectrum;
@@ -26,6 +28,7 @@ public final class MainActivity extends Activity {
   autoStatus.setText(AutoEqService.status+(BootPrefs.master(MainActivity.this)&&AutoPreferences.enabled(MainActivity.this)&&!AutoPreferences.allowed(MainActivity.this)?"・暫停至下次啟動":""));
   bootReport.setText(BootPrefs.summary(MainActivity.this));
   tickerStatus.setText((TickerModule.running()?"跑馬燈執行中":"跑馬燈未執行")+"\n"+TickerModule.permissions(MainActivity.this));
+  long now=SystemClock.elapsedRealtime();if(now-lastNetworkStatus>=2000){networkStatus.setText(NetworkTuning.status(MainActivity.this));lastNetworkStatus=now;}
   start.setEnabled(!permissionPending);stop.setEnabled(active||AutoPreferences.allowed(MainActivity.this));spectrum.setEnabled(!permissionPending);
   main.postDelayed(this,500);
  }};
@@ -35,13 +38,14 @@ public final class MainActivity extends Activity {
  @Override public void onCreate(Bundle b){
   super.onCreate(b);
   AutoPreferences.prefs(this).edit().remove("boot").apply();
+  NetworkTuning.init(this);
   if(Build.VERSION.SDK_INT>=35){getWindow().setStatusBarColor(0xff101820);getWindow().setNavigationBarColor(0xff101820);}
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff101820);root.setPadding(dp(22),dp(22),dp(22),dp(24));scroll.addView(root);
   scroll.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets x=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(x.left,x.top,x.right,x.bottom);}return insets;});
   setContentView(scroll);
   root.addView(label("開機自啟動管理中心",27,0xffe6f2f0));
-  root.addView(label("V2.1.0・模組化開機任務・免 Root",14,0xff9cb9bb));
+  root.addView(label("V2.2.0・模組化開機任務・免 Root",14,0xff9cb9bb));
   Switch master=new Switch(this);master.setText("開機任務總開關");master.setTextColor(0xffe6f2f0);master.setChecked(BootPrefs.master(this));
   master.setOnCheckedChangeListener((v,c)->{
    BootPrefs.master(this,c);
@@ -69,7 +73,23 @@ public final class MainActivity extends Activity {
   Button tickerSettings=new Button(this);tickerSettings.setText("開啟跑馬燈完整設定（V2.3）");tickerSettings.setOnClickListener(v->startActivity(new Intent(this,tw.qqmaking.indexcapsule.MainActivity.class)));root.addView(tickerSettings);
   Button tickerStop=new Button(this);tickerStop.setText("停止本次桌面跑馬燈");tickerStop.setOnClickListener(v->TickerModule.stop(this));root.addView(tickerStop);
   root.addView(label("保留原版桌面雙跑馬燈及鎖屏新聞：10 條優先、0～16dp 間距、隨機字級、36%～85% 安全區與每分鐘亮屏更新。首次須手動授予浮窗與使用情況存取權；動態鎖屏仍需系統預覽確認。停止本次服務不更改下次開機開關，也不移除已套用的動態桌布。",13,0xff9cb9bb));
-  root.addView(label("模組 04｜智慧音效",21,0xff65d6ba));
+  root.addView(label("模組 04｜網路極速模式",21,0xff65d6ba));
+  Switch fast=new Switch(this);fast.setText("極速並行查詢（預設開啟）");fast.setTextColor(0xffe6f2f0);fast.setChecked(NetworkTuning.fast());root.addView(fast);
+  Switch multi=new Switch(this);multi.setText("使用已連線的次要網路（選配）");multi.setTextColor(0xffe6f2f0);multi.setChecked(NetworkTuning.multi());root.addView(multi);
+  Switch metered=new Switch(this);metered.setText("允許額外計量網路（可能增加行動數據費用）");metered.setTextColor(0xffe6f2f0);metered.setChecked(NetworkTuning.metered());root.addView(metered);
+  networkStatus=label("",14,0xff9cb9bb);root.addView(networkStatus);
+  Runnable updateNetwork=()->{
+   multi.setEnabled(fast.isChecked());metered.setEnabled(fast.isChecked()&&multi.isChecked());
+   networkStatus.setText(NetworkTuning.status(this));lastNetworkStatus=SystemClock.elapsedRealtime();
+  };
+  fast.setOnCheckedChangeListener((v,c)->{NetworkTuning.configure(this,"fast",c);updateNetwork.run();});
+  multi.setOnCheckedChangeListener((v,c)->{NetworkTuning.configure(this,"multi",c);updateNetwork.run();});
+  metered.setOnCheckedChangeListener((v,c)->{
+   if(c){new AlertDialog.Builder(this).setTitle("額外計量網路").setMessage("僅允許本 App 在 Android 已提供並允許的次要計量連線傳送行情與新聞請求，可能增加數據費用。").setPositiveButton("允許",(d,w)->{NetworkTuning.configure(this,"metered",true);updateNetwork.run();}).setNegativeButton("取消",(d,w)->metered.setChecked(false)).setOnCancelListener(d->metered.setChecked(false)).show();}
+   else{NetworkTuning.configure(this,"metered",false);updateNetwork.run();}
+  });updateNetwork.run();
+  root.addView(label("設定保留至下次開機；跑馬燈與鎖屏新聞開始更新時生效。四個有界查詢工作執行緒、行情與新聞各自更新、快取與時間戳驗證、HTTPS 有界讀取。只有裝置已連線且 Android 允許時才分配獨立請求至次要網路，不啟動額外數據連線，不取代 VPN，不提高其他 App 或電信商的頻寬。系統估計 Mbps 非實際測速。",13,0xff9cb9bb));
+  root.addView(label("模組 05｜智慧音效",21,0xff65d6ba));
   root.addView(label("心理聲學 DSP・31 標稱頻段分析・免螢幕共享",14,0xff9cb9bb));
   capture=label("",16,0xffe6f2f0);mode=label("",25,0xff65d6ba);effect=label("",16,0xffe6f2f0);levels=label("",13,0xff9cb9bb);
   line(root,"頻譜分析狀態",capture);line(root,"自動情境",mode);line(root,"EQ 實際控制狀態",effect);line(root,"音訊分析",levels);
