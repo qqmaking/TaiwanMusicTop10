@@ -1,0 +1,55 @@
+package tw.qqmaking.indexcapsule;
+import android.content.SharedPreferences;
+import android.os.SystemClock;
+import org.json.*;
+import java.net.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.text.*;
+final class Market {
+ static final TimeZone TAIPEI=TimeZone.getTimeZone("Asia/Taipei");
+ static final String MIS="https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=";
+ static final String TWSE_CLOSE="https://openapi.twse.com.tw/v1/exchangeReport/MI_INDEX";
+ static final String TWSE_HIST="https://openapi.twse.com.tw/v1/indicesReport/MI_5MINS_HIST";
+ static final String TPEX_CLOSE="https://www.tpex.org.tw/openapi/v1/tpex_index";
+ static final Map<String,Quote> dailyCache=new HashMap<>();
+ static final Map<String,Long> lastDaily=new HashMap<>();
+ static final class Quote {
+ final String code,date,time,source; final double value,previous;
+ Quote(String c,double v,double p,String d,String t,String s){code=c;value=v;previous=p;date=d;time=t;source=s;}
+ double delta(){return value-previous;} double pct(){return 100*delta()/previous;}
+ long stamp(){try{SimpleDateFormat f=new SimpleDateFormat("yyyyMMdd HH:mm:ss",Locale.US);f.setLenient(false);f.setTimeZone(TAIPEI);return f.parse(date+" "+time).getTime();}catch(Exception e){return -1;}}
+ boolean daily(){return !source.equals("MIS");}
+ String shortTime(){return date.substring(4,6)+"/"+date.substring(6,8)+(daily()?" 收盤":(" "+time.substring(0,5)));}
+ JSONObject json() throws JSONException {return new JSONObject().put("c",code).put("z",value).put("y",previous).put("d",date).put("t",time).put("src",source);}
+ }
+ static boolean valid(Quote q){return q!=null&&Double.isFinite(q.value)&&Double.isFinite(q.previous)&&q.value>0&&q.previous>0&&q.stamp()>0&&q.stamp()<=System.currentTimeMillis()+60000;}
+ static double number(String s){return Double.parseDouble(s.trim().replace(",","").replace("−","-"));}
+ static Quote parse(JSONObject j){try{String c=j.optString("c","").toLowerCase(Locale.ROOT);if(!c.equals("t00")&&!c.equals("o00")){String ch=j.optString("ch","").toLowerCase(Locale.ROOT);if(ch.equals("t00.tw"))c="t00";else if(ch.equals("o00.tw"))c="o00";else return null;}
+ String d=j.getString("d"),t=j.getString("t");if(!d.matches("[0-9]{8}")||!t.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}"))return null;
+ String src=j.optString("src","MIS");if(!Arrays.asList("MIS","TWSE","TPEx").contains(src))return null;
+ Quote q=new Quote(c,number(j.getString("z")),number(j.getString("y")),d,t,src);return valid(q)?q:null;}catch(Exception e){return null;}}
+ static String http(String url,String referer)throws Exception{
+ HttpURLConnection conn=(HttpURLConnection)new URL(url).openConnection();conn.setConnectTimeout(5000);conn.setReadTimeout(5000);conn.setUseCaches(false);conn.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36");if(referer!=null)conn.setRequestProperty("Referer",referer);conn.setRequestProperty("Accept","application/json, text/javascript, */*; q=0.01");
+ try{if(conn.getResponseCode()!=200)throw new IOException("HTTP "+conn.getResponseCode());ByteArrayOutputStream buf=new ByteArrayOutputStream();try(InputStream in=conn.getInputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){buf.write(b,0,n);if(buf.size()>1000000)throw new IOException("response too large");}}return new String(buf.toByteArray(),StandardCharsets.UTF_8);}finally{conn.disconnect();}}
+ static Map<String,Quote> mis(String codes)throws Exception{JSONArray rows=new JSONObject(http(MIS+codes+"&json=1&delay=0&_="+System.currentTimeMillis(),"https://mis.twse.com.tw/stock/index.jsp")).getJSONArray("msgArray");Map<String,Quote> result=new HashMap<>();for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null){Quote q=parse(row);if(q!=null)result.put(q.code,q);}}return result;}
+ static String normalizedDate(String s){s=s.trim().replace("/","").replace("-","");if(s.matches("[0-9]{7}"))s=(Integer.parseInt(s.substring(0,3))+1911)+s.substring(3);return s.matches("[0-9]{8}")?s:"";}
+ static Quote dailyQuote(String c,double v,double p,String date,String source){Quote q=new Quote(c,v,p,normalizedDate(date),"13:30:00",source);return valid(q)?q:null;}
+ static Quote twseReport()throws Exception{JSONArray a=new JSONArray(http(TWSE_CLOSE,null));Quote best=null;for(int i=0;i<a.length();i++){JSONObject r=a.optJSONObject(i);if(r==null||!r.optString("指數").equals("發行量加權股價指數"))continue;try{double v=number(r.getString("收盤指數"));double delta=Math.abs(number(r.getString("漲跌點數")));String sign=r.optString("漲跌").trim();if(sign.contains("-")||sign.contains("−")||sign.contains("跌"))delta=-delta;else if(!sign.contains("+")&&!sign.contains("漲")&&delta!=0)continue;Quote q=dailyQuote("t00",v,v-delta,r.getString("日期"),"TWSE");if(q!=null&&(best==null||q.stamp()>best.stamp()))best=q;}catch(Exception ignored){}}return best;}
+ static String field(JSONObject r,String... keys){for(String k:keys){String s=r.optString(k,"").trim();if(!s.isEmpty())return s;}return "";}
+ static Quote tpexDaily()throws Exception{JSONArray a=new JSONArray(http(TPEX_CLOSE,null));TreeMap<String,Double> closes=new TreeMap<>();for(int i=0;i<a.length();i++){JSONObject r=a.optJSONObject(i);if(r==null)continue;try{String d=normalizedDate(field(r,"Date","日期","TradeDate","TradingDate","TradingDay"));double v=number(field(r,"Close","CloseIndex","ClosingIndex","ClosePrice","ClosingPrice","CloseValue","收盤指數","收市指數"));if(!d.isEmpty()&&Double.isFinite(v)&&v>0)closes.put(d,v);}catch(Exception ignored){}}if(closes.size()<2)return null;Map.Entry<String,Double> newest=closes.lastEntry();Map.Entry<String,Double> prior=closes.lowerEntry(newest.getKey());return dailyQuote("o00",newest.getValue(),prior.getValue(),newest.getKey(),"TPEx");}
+ static void addClose(TreeMap<String,Double> rows,String rawDate,String rawClose){try{String date=normalizedDate(rawDate);double value=number(rawClose);if(!date.isEmpty()&&Double.isFinite(value)&&value>0)rows.put(date,value);}catch(Exception ignored){}}
+ static Quote closePair(String code,TreeMap<String,Double> rows,String src){if(rows.size()<2)return null;Map.Entry<String,Double> newest=rows.lastEntry(),prev=rows.lowerEntry(newest.getKey());return dailyQuote(code,newest.getValue(),prev.getValue(),newest.getKey(),src);}
+ static Quote twseHistory()throws Exception{TreeMap<String,Double> rows=new TreeMap<>();Calendar cal=Calendar.getInstance(TAIPEI);SimpleDateFormat fmt=new SimpleDateFormat("yyyyMMdd",Locale.US);fmt.setTimeZone(TAIPEI);for(int month=0;month<2;month++){String date=fmt.format(cal.getTime());try{JSONObject j=new JSONObject(http("https://www.twse.com.tw/indicesReport/MI_5MINS_HIST?response=json&date="+date,null));JSONArray a=j.getJSONArray("data");for(int i=0;i<a.length();i++){JSONArray r=a.optJSONArray(i);if(r!=null&&r.length()>=5)addClose(rows,r.optString(0),r.optString(4));}}catch(Exception ignored){}if(rows.size()>=2)break;cal.add(Calendar.MONTH,-1);}if(rows.size()<2){try{JSONArray a=new JSONArray(http(TWSE_HIST,null));for(int i=0;i<a.length();i++){JSONObject r=a.optJSONObject(i);if(r!=null)addClose(rows,r.optString("Date"),r.optString("ClosingIndex"));}}catch(Exception ignored){}}return closePair("t00",rows,"TWSE");}
+ static Quote twseDaily()throws Exception{Quote q=null;try{q=twseReport();}catch(Exception ignored){}if(q!=null&&q.date.equals(today()))return q;try{return choose(q,twseHistory());}catch(Exception ignored){return q;}}
+ static String today(){SimpleDateFormat f=new SimpleDateFormat("yyyyMMdd",Locale.US);f.setTimeZone(TAIPEI);return f.format(new Date());}
+ static Quote daily(String code){long now=SystemClock.elapsedRealtime();Long last=lastDaily.get(code);if(last==null||now-last>=60000L){lastDaily.put(code,now);try{Quote q=code.equals("t00")?twseDaily():tpexDaily();if(q!=null)dailyCache.put(code,q);}catch(Exception ignored){}}return dailyCache.get(code);}
+ static Quote choose(Quote old,Quote next){if(!valid(next))return old;if(old==null)return next;if(next.stamp()>old.stamp())return next;if(next.stamp()==old.stamp()){if(old.daily()&&!next.daily())return next;if(!old.daily()&&next.daily())return old;return next;}return old;}
+ static boolean stale(Quote q){return q==null||(sessionWindow()&&System.currentTimeMillis()-q.stamp()>120000L);}
+ static Map<String,Quote> fetch()throws Exception{Map<String,Quote> result=new HashMap<>();try{result.putAll(mis("tse_t00.tw%7Cotc_o00.tw"));}catch(Exception ignored){}for(String code:Arrays.asList("t00","o00")){Quote live=result.get(code);if(live==null){try{live=mis(code.equals("t00")?"tse_t00.tw":"otc_o00.tw").get(code);}catch(Exception ignored){}}if(stale(live)||!sessionWindow())live=choose(live,daily(code));if(live!=null)result.put(code,live);}if(result.isEmpty())throw new IOException("No valid quotes");return result;}
+ static Quote load(SharedPreferences p,String c){try{return parse(new JSONObject(p.getString("quote_"+c,"")));}catch(Exception e){return null;}}
+ static void save(SharedPreferences p,Quote q){try{p.edit().putString("quote_"+q.code,q.json().toString()).apply();}catch(Exception e){}}
+ static boolean sessionWindow(){Calendar c=Calendar.getInstance(TAIPEI);int day=c.get(Calendar.DAY_OF_WEEK),m=c.get(Calendar.HOUR_OF_DAY)*60+c.get(Calendar.MINUTE);return day>=2&&day<=6&&m>=540&&m<=813;}
+ static long refreshDelay(){return 60000L;}
+}

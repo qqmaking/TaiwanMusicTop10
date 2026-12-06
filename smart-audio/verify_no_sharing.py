@@ -17,13 +17,23 @@ if mode=="source":
  app=m.find("application")
  assert app is not None
  services=app.findall("service")
- assert len(services)==1 and services[0].get(ns+"name")==".AutoEqService"
- assert services[0].get(ns+"foregroundServiceType")=="specialUse"
- assert all(p.get(ns+"name") not in ("android.permission.INTERNET","android.permission.QUERY_ALL_PACKAGES","android.permission.SYSTEM_ALERT_WINDOW") for p in m.findall("uses-permission"))
+ allowed={".AutoEqService","tw.qqmaking.indexcapsule.TickerService","tw.qqmaking.indexcapsule.LockNewsWallpaper"}
+ byname={s.get(ns+"name"):s for s in services}
+ assert set(byname)==allowed and len(services)==3
+ for name in (".AutoEqService","tw.qqmaking.indexcapsule.TickerService"):
+  assert byname[name].get(ns+"foregroundServiceType")=="specialUse" and byname[name].get(ns+"exported")=="false"
+ w=byname["tw.qqmaking.indexcapsule.LockNewsWallpaper"]
+ assert w.get(ns+"permission")=="android.permission.BIND_WALLPAPER" and w.get(ns+"exported")=="true"
+ perms={p.get(ns+"name") for p in m.findall("uses-permission")}
+ assert {"android.permission.INTERNET","android.permission.PACKAGE_USAGE_STATS","android.permission.SYSTEM_ALERT_WINDOW"}<=perms
+ assert "android.permission.QUERY_ALL_PACKAGES" not in perms
+ assert app.get(ns+"usesCleartextTraffic")=="false"
+ for p in root.rglob("*.java"):
+  if "tw/audio/smart" in p.as_posix():assert "TYPE_APPLICATION_OVERLAY" not in p.read_text(),p
  for name in ("BootReceiver.java","BootCoordinator.java"):
   src=(root/"java/tw/audio/smart"/name).read_text()
   assert "startActivity(" not in src and "startActivities(" not in src,name
- print("Source audit: only Visualizer EQ service; no screen sharing, PCM capture, broad package visibility or forced foreground app launches at boot PASSED")
+ print("Source audit: explicit EQ/ticker/wallpaper services; no screen sharing, PCM capture, broad package visibility or forced foreground app launches at boot PASSED")
 elif mode=="apk":
  with zipfile.ZipFile(sys.argv[2]) as z:
   names=z.namelist();dex=[n for n in names if n.startswith("classes") and n.endswith(".dex")]
@@ -36,8 +46,8 @@ elif mode=="apk":
    assert not n.lower().endswith((".onnx",".tflite",".pt",".apk")),("unused model or nested APK",n)
   assert any(b"Landroid/media/audiofx/Visualizer;" in z.read(n) for n in dex)
  manifest=pathlib.Path(sys.argv[3]).read_text()
- for token in ("FOREGROUND_SERVICE_MEDIA_PROJECTION","mediaProjection","tw.audio.smart.AudioService","android.permission.INTERNET","android.permission.QUERY_ALL_PACKAGES","android.permission.SYSTEM_ALERT_WINDOW"):assert token not in manifest,token
- assert "FOREGROUND_SERVICE_SPECIAL_USE" in manifest and "BOOT_COMPLETED" in manifest and "AutoEqService" in manifest
+ for token in ("FOREGROUND_SERVICE_MEDIA_PROJECTION","mediaProjection","tw.audio.smart.AudioService","android.permission.QUERY_ALL_PACKAGES"):assert token not in manifest,token
+ assert all(t in manifest for t in ("FOREGROUND_SERVICE_SPECIAL_USE","BOOT_COMPLETED","AutoEqService","TickerService","LockNewsWallpaper","BIND_WALLPAPER","android.permission.INTERNET","android.permission.PACKAGE_USAGE_STATS","android.permission.SYSTEM_ALERT_WINDOW"))
  print("APK audit: no screen-sharing permission, service, capture API, unused models or native libraries; ARM64-compatible Java/Dex PASSED")
 else:
  raise ValueError(mode)

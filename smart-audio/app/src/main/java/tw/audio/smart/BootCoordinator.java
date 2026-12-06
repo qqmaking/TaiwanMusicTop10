@@ -6,6 +6,7 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.os.*;
 import java.util.*;
+import tw.qqmaking.indexcapsule.TickerModule;
 
 final class BootCoordinator {
  private static final String CHANNEL="boot_center";
@@ -17,10 +18,10 @@ final class BootCoordinator {
  }
  static void dispatch(Context c){
   AutoPreferences.newBoot(c);
-  List<BootPlan.Module> plan=BootPlan.select(BootPrefs.master(c),BootPrefs.diagnostics(c),AutoPreferences.enabled(c),BootPrefs.shortcuts(c),!BootPrefs.apps(c).isEmpty());
+  List<BootPlan.Module> plan=BootPlan.select(BootPrefs.master(c),BootPrefs.diagnostics(c),AutoPreferences.enabled(c),BootPrefs.tickerEnabled(c),BootPrefs.shortcuts(c),!BootPrefs.apps(c).isEmpty());
   BootPrefs.begin(c,plan);
   if(!BootPrefs.master(c))return;
-  boolean audioFailed=false;
+  boolean audioFailed=false,tickerFailed=false;
   boolean shortcutReady=false;
   for(BootPlan.Module m:plan){
    switch(m){
@@ -37,13 +38,16 @@ final class BootCoordinator {
      try{AutoEqService.startAtBoot(c);}
      catch(RuntimeException e){audioFailed=true;BootPrefs.audio(c,"系統拒絕："+e.getClass().getSimpleName());}
      break;
+    case TICKER:
+     tickerFailed=!TickerModule.startAtBoot(c);
+     break;
     case SHORTCUTS:
      shortcutReady=true;
      BootPrefs.shortcutResult(c,"已準備 "+BootPrefs.apps(c).size()+" 個捷徑；需由使用者點選");
      break;
    }
   }
-  if(BootPrefs.notifyBoot(c)||shortcutReady||audioFailed){
+  if(BootPrefs.notifyBoot(c)||shortcutReady||audioFailed||tickerFailed){
    if(!canNotify(c)){
     if(shortcutReady)BootPrefs.shortcutResult(c,"通知未允許；可從管理中心手動開啟");
     return;
@@ -57,7 +61,7 @@ final class BootCoordinator {
      return;
     }
     PendingIntent open=PendingIntent.getActivity(c,2,new Intent(c,MainActivity.class).putExtra("show_shortcuts",shortcutReady),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-    String msg=shortcutReady?"常用 App 已準備，點擊通知後選擇開啟":audioFailed?"音效啟動受系統限制，點擊查看":"已收到開機事件，點擊查看模組結果";
+    String msg=shortcutReady?"常用 App 已準備，點擊通知後選擇開啟":(audioFailed||tickerFailed)?"部分模組啟動受系統限制，點擊查看":"已收到開機事件，點擊查看模組結果";
     nm.notify(NOTICE,new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle("開機自啟動管理中心").setContentText(msg).setAutoCancel(true).setContentIntent(open).build());
    }catch(RuntimeException e){if(shortcutReady)BootPrefs.shortcutResult(c,"通知失敗；可從管理中心手動開啟");}
   }

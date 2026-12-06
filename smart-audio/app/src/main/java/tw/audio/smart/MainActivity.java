@@ -9,11 +9,12 @@ import android.os.*;
 import android.view.*;
 import android.widget.*;
 import java.util.Set;
+import tw.qqmaking.indexcapsule.TickerModule;
 
 public final class MainActivity extends Activity {
  private static final int NOTIFY=13,SPECTRUM=14;
  private final Handler main=new Handler(Looper.getMainLooper());
- private TextView capture,mode,effect,levels,autoStatus,bootReport,shortcutCount;
+ private TextView capture,mode,effect,levels,autoStatus,bootReport,shortcutCount,tickerStatus;
  private LinearLayout shortcutList;
  private Button start,stop;
  private Switch global,auto,spectrum;
@@ -24,6 +25,7 @@ public final class MainActivity extends Activity {
   mode.setText(AutoEqService.scene);effect.setText(AutoEqService.effectStatus);levels.setText(AutoEqService.levels);
   autoStatus.setText(AutoEqService.status+(BootPrefs.master(MainActivity.this)&&AutoPreferences.enabled(MainActivity.this)&&!AutoPreferences.allowed(MainActivity.this)?"・暫停至下次啟動":""));
   bootReport.setText(BootPrefs.summary(MainActivity.this));
+  tickerStatus.setText((TickerModule.running()?"跑馬燈執行中":"跑馬燈未執行")+"\n"+TickerModule.permissions(MainActivity.this));
   start.setEnabled(!permissionPending);stop.setEnabled(active||AutoPreferences.allowed(MainActivity.this));spectrum.setEnabled(!permissionPending);
   main.postDelayed(this,500);
  }};
@@ -39,7 +41,7 @@ public final class MainActivity extends Activity {
   scroll.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets x=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(x.left,x.top,x.right,x.bottom);}return insets;});
   setContentView(scroll);
   root.addView(label("開機自啟動管理中心",27,0xffe6f2f0));
-  root.addView(label("V2.0.0・模組化開機任務・免 Root",14,0xff9cb9bb));
+  root.addView(label("V2.1.0・模組化開機任務・免 Root",14,0xff9cb9bb));
   Switch master=new Switch(this);master.setText("開機任務總開關");master.setTextColor(0xffe6f2f0);master.setChecked(BootPrefs.master(this));
   master.setOnCheckedChangeListener((v,c)->{
    BootPrefs.master(this,c);
@@ -60,7 +62,14 @@ public final class MainActivity extends Activity {
   shortcutCount=label("",13,0xff9cb9bb);root.addView(shortcutCount);
   shortcutList=new LinearLayout(this);shortcutList.setOrientation(LinearLayout.VERTICAL);root.addView(shortcutList);renderShortcuts();
   root.addView(label("捷徑須由你點選才會開啟，並非強制第三方 App 自啟動。",13,0xff9cb9bb));
-  root.addView(label("模組 03｜智慧音效",21,0xff65d6ba));
+  root.addView(label("模組 03｜台股／Google 新聞跑馬燈",21,0xff65d6ba));
+  Switch tickerBoot=new Switch(this);tickerBoot.setText("台股／新聞跑馬燈：開機自啟動");tickerBoot.setTextColor(0xffe6f2f0);tickerBoot.setChecked(BootPrefs.tickerEnabled(this));
+  tickerBoot.setOnCheckedChangeListener((v,c)->{BootPrefs.tickerEnabled(this,c);if(c)notifyPermission();});root.addView(tickerBoot);
+  tickerStatus=label("",14,0xff9cb9bb);root.addView(tickerStatus);
+  Button tickerSettings=new Button(this);tickerSettings.setText("開啟跑馬燈完整設定（V2.3）");tickerSettings.setOnClickListener(v->startActivity(new Intent(this,tw.qqmaking.indexcapsule.MainActivity.class)));root.addView(tickerSettings);
+  Button tickerStop=new Button(this);tickerStop.setText("停止本次桌面跑馬燈");tickerStop.setOnClickListener(v->TickerModule.stop(this));root.addView(tickerStop);
+  root.addView(label("保留原版桌面雙跑馬燈及鎖屏新聞：10 條優先、0～16dp 間距、隨機字級、36%～85% 安全區與每分鐘亮屏更新。首次須手動授予浮窗與使用情況存取權；動態鎖屏仍需系統預覽確認。停止本次服務不更改下次開機開關，也不移除已套用的動態桌布。",13,0xff9cb9bb));
+  root.addView(label("模組 04｜智慧音效",21,0xff65d6ba));
   root.addView(label("心理聲學 DSP・31 標稱頻段分析・免螢幕共享",14,0xff9cb9bb));
   capture=label("",16,0xffe6f2f0);mode=label("",25,0xff65d6ba);effect=label("",16,0xffe6f2f0);levels=label("",13,0xff9cb9bb);
   line(root,"頻譜分析狀態",capture);line(root,"自動情境",mode);line(root,"EQ 實際控制狀態",effect);line(root,"音訊分析",levels);
@@ -89,7 +98,7 @@ public final class MainActivity extends Activity {
    try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));}
    catch(RuntimeException e){Toast.makeText(this,"請至系統設定手動開啟自啟動",Toast.LENGTH_LONG).show();}
   });root.addView(settings);
-  root.addView(label("本版只使用 Android Visualizer 頻譜、峰值／RMS 與自適應 DSP，不包含螢幕共享或完整 PCM 神經網路模式。Android 仍需要音訊權限才能取得頻譜；不錄製麥克風、不存檔、不上傳。",13,0xff9cb9bb));
+  root.addView(label("智慧音效模組只使用 Android Visualizer 頻譜、峰值／RMS 與自適應 DSP，不包含螢幕共享或完整 PCM 神經網路模式。Android 仍需要音訊權限才能取得頻譜；不錄製麥克風、不存檔、不上傳。跑馬燈模組另使用網路取得公開行情及新聞。",13,0xff9cb9bb));
   root.addView(label("31 個標稱頻段分析＋頻譜熵＋局部峰值與遮蔽估算＋等響度概念補償（只衰減）。數位音量不是實際聲壓，非 ISO 226 校準。分析解析度與可控制頻段數視裝置而定。",13,0xff9cb9bb));
   root.addView(label("若 HyperOS 未開放頻譜或全域等化器，退回基礎 EQ 或原音。EQ 參數讀回並非實際聲路驗證。請允許背景自啟動；本版仍可能顯示一般音訊權限或背景服務通知。",13,0xff9cb9bb));
  }
