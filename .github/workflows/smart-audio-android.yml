@@ -1,4 +1,4 @@
-name: AI Smart Audio Android APK
+name: Boot Center Android APK
 on:
   workflow_dispatch:
   push:
@@ -44,7 +44,7 @@ jobs:
         run: bash smart-audio/build-release.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: AI-Smart-Audio
+          name: Boot-Center
           path: smart-audio/dist/*
           if-no-files-found: error
   publish:
@@ -55,10 +55,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: AI-Smart-Audio
+          name: Boot-Center
           path: dist
       - name: Publish signed APK and corresponding source
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "smart-audio-1.5.0-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "AI Smart Audio 1.5.0 (No Screen Sharing)" --notes "Complete removal of all screen-sharing services, consent entry points, continuous PCM capture and unused YAMNet/Silero models. Adds nominal 31-band spectrum analysis (resolution-dependent), spectral entropy, local masking proxy, uncalibrated equal-loudness-inspired correction, peak/RMS and projection of the attenuation curve onto actual supported hardware EQ bands, plus boot startup. Source and packaged DEX/manifest audited; no native libraries (ARM64 compatible). No internet, microphone recording or audio file storage. Device support and actual output remain unverified; Android audio permission and foreground notification may still appear. Test signing may require uninstall for updates."
+          gh release create "boot-center-2.0.0-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "開機自啟動管理中心 2.0.0" --notes "Modular boot center: master boot switch, independent diagnostic, audio and app-shortcut modules, local boot status, optional notification, user-selected launcher shortcuts (user tap required), existing V1.5 perceptual DSP retained without screen sharing. Boot service request and acknowledged status are distinguished. No broad app visibility permission, root, internet, forced external activity at boot or audio recording. Android/OEM restrictions may prevent boot delivery or EQ control. Android ordinary audio and notification permissions may be needed. Test signing may require uninstall for updates."

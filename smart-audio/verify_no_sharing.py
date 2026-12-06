@@ -19,8 +19,11 @@ if mode=="source":
  services=app.findall("service")
  assert len(services)==1 and services[0].get(ns+"name")==".AutoEqService"
  assert services[0].get(ns+"foregroundServiceType")=="specialUse"
- assert all(p.get(ns+"name")!="android.permission.INTERNET" for p in m.findall("uses-permission"))
- print("Source audit: only Visualizer EQ service; no screen sharing, PCM capture or neural model runtime PASSED")
+ assert all(p.get(ns+"name") not in ("android.permission.INTERNET","android.permission.QUERY_ALL_PACKAGES","android.permission.SYSTEM_ALERT_WINDOW") for p in m.findall("uses-permission"))
+ for name in ("BootReceiver.java","BootCoordinator.java"):
+  src=(root/"java/tw/audio/smart"/name).read_text()
+  assert "startActivity(" not in src and "startActivities(" not in src,name
+ print("Source audit: only Visualizer EQ service; no screen sharing, PCM capture, broad package visibility or forced foreground app launches at boot PASSED")
 elif mode=="apk":
  with zipfile.ZipFile(sys.argv[2]) as z:
   names=z.namelist();dex=[n for n in names if n.startswith("classes") and n.endswith(".dex")]
@@ -33,7 +36,7 @@ elif mode=="apk":
    assert not n.lower().endswith((".onnx",".tflite",".pt",".apk")),("unused model or nested APK",n)
   assert any(b"Landroid/media/audiofx/Visualizer;" in z.read(n) for n in dex)
  manifest=pathlib.Path(sys.argv[3]).read_text()
- for token in ("FOREGROUND_SERVICE_MEDIA_PROJECTION","mediaProjection","tw.audio.smart.AudioService","android.permission.INTERNET"):assert token not in manifest,token
+ for token in ("FOREGROUND_SERVICE_MEDIA_PROJECTION","mediaProjection","tw.audio.smart.AudioService","android.permission.INTERNET","android.permission.QUERY_ALL_PACKAGES","android.permission.SYSTEM_ALERT_WINDOW"):assert token not in manifest,token
  assert "FOREGROUND_SERVICE_SPECIAL_USE" in manifest and "BOOT_COMPLETED" in manifest and "AutoEqService" in manifest
  print("APK audit: no screen-sharing permission, service, capture API, unused models or native libraries; ARM64-compatible Java/Dex PASSED")
 else:

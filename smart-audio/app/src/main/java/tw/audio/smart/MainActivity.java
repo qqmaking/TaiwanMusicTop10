@@ -8,11 +8,13 @@ import android.content.pm.PackageManager;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
+import java.util.Set;
 
 public final class MainActivity extends Activity {
  private static final int NOTIFY=13,SPECTRUM=14;
  private final Handler main=new Handler(Looper.getMainLooper());
- private TextView capture,mode,effect,levels,autoStatus;
+ private TextView capture,mode,effect,levels,autoStatus,bootReport,shortcutCount;
+ private LinearLayout shortcutList;
  private Button start,stop;
  private Switch global,auto,spectrum;
  private boolean permissionPending,updatingSpectrum;
@@ -20,7 +22,8 @@ public final class MainActivity extends Activity {
   boolean active=AutoEqService.running;
   capture.setText(active?AutoEqService.spectrumStatus:"未啟動");
   mode.setText(AutoEqService.scene);effect.setText(AutoEqService.effectStatus);levels.setText(AutoEqService.levels);
-  autoStatus.setText(AutoEqService.status+(AutoPreferences.enabled(MainActivity.this)&&!AutoPreferences.allowed(MainActivity.this)?"・暫停至下次啟動":""));
+  autoStatus.setText(AutoEqService.status+(BootPrefs.master(MainActivity.this)&&AutoPreferences.enabled(MainActivity.this)&&!AutoPreferences.allowed(MainActivity.this)?"・暫停至下次啟動":""));
+  bootReport.setText(BootPrefs.summary(MainActivity.this));
   start.setEnabled(!permissionPending);stop.setEnabled(active||AutoPreferences.allowed(MainActivity.this));spectrum.setEnabled(!permissionPending);
   main.postDelayed(this,500);
  }};
@@ -35,19 +38,41 @@ public final class MainActivity extends Activity {
   root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff101820);root.setPadding(dp(22),dp(22),dp(22),dp(24));scroll.addView(root);
   scroll.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets x=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(x.left,x.top,x.right,x.bottom);}return insets;});
   setContentView(scroll);
-  root.addView(label("AI SMART AUDIO",30,0xffe6f2f0));
-  root.addView(label("V1.5.0・完全免螢幕共享・心理聲學 DSP",14,0xff9cb9bb));
+  root.addView(label("開機自啟動管理中心",27,0xffe6f2f0));
+  root.addView(label("V2.0.0・模組化開機任務・免 Root",14,0xff9cb9bb));
+  Switch master=new Switch(this);master.setText("開機任務總開關");master.setTextColor(0xffe6f2f0);master.setChecked(BootPrefs.master(this));
+  master.setOnCheckedChangeListener((v,c)->{
+   BootPrefs.master(this,c);
+   if(!AutoPreferences.allowed(this))AutoEqService.stop(this);
+   else if(c&&!AutoEqService.running)startAuto();
+  });root.addView(master);
+  root.addView(label("收到開機事件並解鎖後，依各模組的設定執行。不會強制開啟第三方 App。手動操作不受總開關限制。",13,0xff9cb9bb));
+  root.addView(label("模組 01｜開機狀態紀錄",21,0xff65d6ba));
+  Switch diagnostics=new Switch(this);diagnostics.setText("開機裝置檢查");diagnostics.setTextColor(0xffe6f2f0);diagnostics.setChecked(BootPrefs.diagnostics(this));
+  diagnostics.setOnCheckedChangeListener((v,c)->BootPrefs.diagnostics(this,c));root.addView(diagnostics);
+  Switch notice=new Switch(this);notice.setText("開機摘要通知");notice.setTextColor(0xffe6f2f0);notice.setChecked(BootPrefs.notifyBoot(this));
+  notice.setOnCheckedChangeListener((v,c)->{BootPrefs.notifyBoot(this,c);if(c)notifyPermission();});root.addView(notice);
+  bootReport=label(BootPrefs.summary(this),14,0xff9cb9bb);root.addView(bootReport);
+  root.addView(label("模組 02｜常用 App 啟動清單",21,0xff65d6ba));
+  Switch shortcuts=new Switch(this);shortcuts.setText("開機準備常用 App 捷徑通知");shortcuts.setTextColor(0xffe6f2f0);shortcuts.setChecked(BootPrefs.shortcuts(this));
+  shortcuts.setOnCheckedChangeListener((v,c)->{BootPrefs.shortcuts(this,c);if(c)notifyPermission();});root.addView(shortcuts);
+  Button select=new Button(this);select.setText("選擇常用 App");select.setOnClickListener(v->AppShortcuts.select(this,this::renderShortcuts));root.addView(select);
+  shortcutCount=label("",13,0xff9cb9bb);root.addView(shortcutCount);
+  shortcutList=new LinearLayout(this);shortcutList.setOrientation(LinearLayout.VERTICAL);root.addView(shortcutList);renderShortcuts();
+  root.addView(label("捷徑須由你點選才會開啟，並非強制第三方 App 自啟動。",13,0xff9cb9bb));
+  root.addView(label("模組 03｜智慧音效",21,0xff65d6ba));
+  root.addView(label("心理聲學 DSP・31 標稱頻段分析・免螢幕共享",14,0xff9cb9bb));
   capture=label("",16,0xffe6f2f0);mode=label("",25,0xff65d6ba);effect=label("",16,0xffe6f2f0);levels=label("",13,0xff9cb9bb);
   line(root,"頻譜分析狀態",capture);line(root,"自動情境",mode);line(root,"EQ 實際控制狀態",effect);line(root,"音訊分析",levels);
   global=new Switch(this);global.setText("嘗試全域 EQ（實驗性）");global.setTextColor(0xffe6f2f0);
   global.setChecked(AutoPreferences.prefs(this).getBoolean(AutoPreferences.GLOBAL,getPreferences(MODE_PRIVATE).getBoolean("global",false)));
   global.setOnCheckedChangeListener((v,c)->{AutoPreferences.prefs(this).edit().putBoolean(AutoPreferences.GLOBAL,c).apply();if(AutoPreferences.allowed(this))startAuto();});
   root.addView(global);
-  auto=new Switch(this);auto.setText("開機自啟動");auto.setTextColor(0xffe6f2f0);
+  auto=new Switch(this);auto.setText("智慧音效：開機自啟動");auto.setTextColor(0xffe6f2f0);
   auto.setChecked(AutoPreferences.enabled(this));
   auto.setOnCheckedChangeListener((v,c)->{
    AutoPreferences.configure(this,c,global.isChecked());
-   if(c){startAuto();notifyPermission();}
+   if(c&&AutoPreferences.allowed(this)){startAuto();notifyPermission();}
    else if(!AutoPreferences.allowed(this))AutoEqService.stop(this);
   });root.addView(auto);
   spectrum=new Switch(this);spectrum.setText("自適應頻譜分析");spectrum.setTextColor(0xffe6f2f0);
@@ -67,6 +92,13 @@ public final class MainActivity extends Activity {
   root.addView(label("本版只使用 Android Visualizer 頻譜、峰值／RMS 與自適應 DSP，不包含螢幕共享或完整 PCM 神經網路模式。Android 仍需要音訊權限才能取得頻譜；不錄製麥克風、不存檔、不上傳。",13,0xff9cb9bb));
   root.addView(label("31 個標稱頻段分析＋頻譜熵＋局部峰值與遮蔽估算＋等響度概念補償（只衰減）。數位音量不是實際聲壓，非 ISO 226 校準。分析解析度與可控制頻段數視裝置而定。",13,0xff9cb9bb));
   root.addView(label("若 HyperOS 未開放頻譜或全域等化器，退回基礎 EQ 或原音。EQ 參數讀回並非實際聲路驗證。請允許背景自啟動；本版仍可能顯示一般音訊權限或背景服務通知。",13,0xff9cb9bb));
+ }
+ private void renderShortcuts(){
+  Set<String> saved=BootPrefs.apps(this);shortcutCount.setText("已選 "+saved.size()+"/"+AppShortcuts.LIMIT+" 個常用 App");shortcutList.removeAllViews();
+  if(saved.isEmpty())return;
+  java.util.Map<String,String> labels=new java.util.HashMap<>();
+  try{for(AppShortcuts.Entry e:AppShortcuts.available(this))labels.put(e.pkg,e.label);}catch(RuntimeException ignored){}
+  for(String pkg:saved){Button button=new Button(this);button.setText("開啟 "+labels.getOrDefault(pkg,pkg));button.setOnClickListener(v->AppShortcuts.launch(this,pkg));shortcutList.addView(button);}
  }
  private boolean hasAudioPermission(){return checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;}
  private void notifyPermission(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},NOTIFY);}
@@ -90,6 +122,6 @@ public final class MainActivity extends Activity {
   if(AutoPreferences.allowed(this)){startAuto();notifyPermission();}
   if(!granted)Toast.makeText(this,"音訊權限未授予，僅使用基礎 EQ",Toast.LENGTH_LONG).show();
  }
- @Override protected void onStart(){super.onStart();if(AutoPreferences.allowed(this)&&!AutoEqService.running)startAuto();main.post(refresh);}
+ @Override protected void onStart(){super.onStart();if(AutoPreferences.allowed(this)&&!AutoEqService.running)startAuto();renderShortcuts();main.post(refresh);}
  @Override protected void onStop(){main.removeCallbacks(refresh);super.onStop();}
 }

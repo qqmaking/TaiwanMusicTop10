@@ -58,6 +58,7 @@ public final class AutoEqService extends Service {
  }};
  @Override public IBinder onBind(Intent i){return null;}
  static void start(Context c){c.startForegroundService(new Intent(c,AutoEqService.class).setAction(START));}
+ static void startAtBoot(Context c){c.startForegroundService(new Intent(c,AutoEqService.class).setAction(START).putExtra("from_boot",true));}
  static void stop(Context c){c.stopService(new Intent(c,AutoEqService.class));}
  private Notification notification(){
   channel(this);
@@ -69,7 +70,8 @@ public final class AutoEqService extends Service {
  }
  @Override public int onStartCommand(Intent i,int flags,int id){
   if(i!=null&&STOP.equals(i.getAction())){AutoPreferences.pause(this);stopSelf();return START_NOT_STICKY;}
-  if(!AutoPreferences.allowed(this)){stopSelf();return START_NOT_STICKY;}
+  boolean fromBoot=i!=null&&i.getBooleanExtra("from_boot",false);
+  if(!AutoPreferences.allowed(this)){if(fromBoot)BootPrefs.audio(this,"已取消：模組或總開關關閉");stopSelf();return START_NOT_STICKY;}
   try{
    // This service's declared use is continuous user-requested external EQ control,
    // not media playback. On Android 14+ specialUse is required.
@@ -77,7 +79,7 @@ public final class AutoEqService extends Service {
    boolean newGlobal=AutoPreferences.global(this);
    if(running){
     if(newGlobal!=global){global=newGlobal;dropController();}
-    evaluate();return START_STICKY;
+    evaluate();if(fromBoot)BootPrefs.audio(this,"音效背景服務已啟動；實際 EQ 視裝置支援");return START_STICKY;
    }
    global=newGlobal;manager=getSystemService(AudioManager.class);
    running=true;destroying=false;lastMode=-1;
@@ -88,8 +90,9 @@ public final class AutoEqService extends Service {
    manager.registerAudioDeviceCallback(devices,main);deviceRegistered=true;
    updateUsage(manager.getActivePlaybackConfigurations());
    main.post(tick);
+   if(fromBoot)BootPrefs.audio(this,"音效背景服務已啟動；實際 EQ 視裝置支援");
    return START_STICKY;
-  }catch(RuntimeException e){status="自啟動失敗："+e.getClass().getSimpleName();stopSelf();return START_NOT_STICKY;}
+  }catch(RuntimeException e){status="自啟動失敗："+e.getClass().getSimpleName();if(fromBoot)BootPrefs.audio(this,status);stopSelf();return START_NOT_STICKY;}
  }
  private void updateUsage(List<AudioPlaybackConfiguration> list){
   if(destroying)return;
