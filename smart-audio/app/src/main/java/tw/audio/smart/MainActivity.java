@@ -45,7 +45,7 @@ public final class MainActivity extends Activity {
   scroll.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets x=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(x.left,x.top,x.right,x.bottom);}return insets;});
   setContentView(scroll);
   root.addView(label("開機自啟動管理中心",27,0xffe6f2f0));
-  root.addView(label("V2.2.1・模組化開機任務・免 Root",14,0xff9cb9bb));
+  root.addView(label("V2.3.0・模組化開機任務・免 Root",14,0xff9cb9bb));
   Switch master=new Switch(this);master.setText("開機任務總開關");master.setTextColor(0xffe6f2f0);master.setChecked(BootPrefs.master(this));
   master.setOnCheckedChangeListener((v,c)->{
    BootPrefs.master(this,c);
@@ -89,7 +89,10 @@ public final class MainActivity extends Activity {
    else{NetworkTuning.configure(this,"metered",false);updateNetwork.run();}
   });updateNetwork.run();
   root.addView(label("設定保留至下次開機；跑馬燈與鎖屏新聞開始更新時生效。四個有界查詢工作執行緒、行情與新聞各自更新、快取與時間戳驗證、HTTPS 有界讀取。只有裝置已連線且 Android 允許時才分配獨立請求至次要網路，不啟動額外數據連線，不取代 VPN，不提高其他 App 或電信商的頻寬。系統估計 Mbps 非實際測速。",13,0xff9cb9bb));
-  root.addView(label("模組 05｜智慧音效",21,0xff65d6ba));
+  root.addView(label("模組 05｜多線程檔案下載",21,0xff65d6ba));
+  Button downloads=new Button(this);downloads.setText("開始／續傳多線程下載");downloads.setOnClickListener(v->startActivity(new Intent(this,tw.audio.smart.download.DownloadActivity.class)));root.addView(downloads);
+  root.addView(label("HTTPS 直接下載連結可貼上或從其他 App 分享；超過 1 MB 且支援安全 HTTP Range 時，自動使用 4～8 條工作線程。支援分段續傳、長度及 SHA-256 驗證、背景通知和單線備援。不攔截其他 App 的下載，也不於開機時強制啟動下載服務。",13,0xff9cb9bb));
+  root.addView(label("模組 06｜智慧音效",21,0xff65d6ba));
   root.addView(label("心理聲學 DSP・31 標稱頻段分析・免螢幕共享",14,0xff9cb9bb));
   capture=label("",16,0xffe6f2f0);mode=label("",25,0xff65d6ba);effect=label("",16,0xffe6f2f0);levels=label("",13,0xff9cb9bb);
   line(root,"頻譜分析狀態",capture);line(root,"自動情境",mode);line(root,"EQ 實際控制狀態",effect);line(root,"音訊分析",levels);

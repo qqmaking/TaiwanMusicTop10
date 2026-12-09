@@ -3,6 +3,7 @@
  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
  <uses-permission android:name="android.permission.INTERNET"/>
@@ -18,6 +19,8 @@
   <activity android:name="tw.qqmaking.indexcapsule.MainActivity" android:exported="false" android:theme="@android:style/Theme.Material.Light.NoActionBar"/>
   <service android:name="tw.qqmaking.indexcapsule.TickerService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled floating public market index and news ticker with explicit stop control"/></service>
   <service android:name="tw.qqmaking.indexcapsule.LockNewsWallpaper" android:exported="true" android:permission="android.permission.BIND_WALLPAPER" android:label="動態新聞鎖屏"><intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter><meta-data android:name="android.service.wallpaper" android:resource="@xml/lock_news_wallpaper"/></service>
+  <activity android:name=".download.DownloadActivity" android:exported="true" android:label="多線程下載"><intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter></activity>
+  <service android:name=".download.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="false"/>
   <receiver android:name=".BootReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter></receiver>
  </application>
 </manifest>
