@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths: ['smart-audio/**', '.github/workflows/smart-audio-android.yml']
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -42,23 +42,8 @@ jobs:
           SMART_AUDIO_KEY_ALIAS: ${{ secrets.SMART_AUDIO_KEY_ALIAS }}
           SMART_AUDIO_KEY_PASSWORD: ${{ secrets.SMART_AUDIO_KEY_PASSWORD }}
         run: bash smart-audio/build-release.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Boot-Center
-          path: smart-audio/dist/*
-          if-no-files-found: error
-  publish:
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Boot-Center
-          path: dist
       - name: Publish signed APK and corresponding source
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "boot-center-2.3.1-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "開機自啟動管理中心 2.3.1" --notes "V2.3.1 adds a user-initiated HTTPS file downloader with automatic HTTP Range parallel transfers for known files larger than 1,000,000 bytes when a strong ETag validates a consistent representation. Four or eight workers, completed-segment resume, strict response validation, SHA-256 with optional expected digest, single-stream fallback, background dataSync progress and pause, MediaStore publishing directly to Downloads (no BootCenter subfolder; existing files untouched), and Android text-share URL entry. Local HTTP fixture tests exercise actual concurrent ranges, resumed missing segments, representation changes, byte equality and fallback. No interception of other apps, automatic APK installation, boot-started dataSync service, VPN or screen sharing. Retains V2.2.1 market fixes and all existing modules. Phone behavior and actual throughput require device testing; test signing may require reinstall."
+          gh release create "boot-center-2.3.1-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" smart-audio/dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "開機自啟動管理中心 2.3.1" --notes "V2.3.1 adds a user-initiated HTTPS file downloader with automatic HTTP Range parallel transfers for known files larger than 1,000,000 bytes when a strong ETag validates a consistent representation. Four or eight workers, completed-segment resume, strict response validation, SHA-256 with optional expected digest, single-stream fallback, background dataSync progress and pause, MediaStore publishing directly to Downloads (no BootCenter subfolder; existing files untouched), and Android text-share URL entry. Local HTTP fixture tests exercise actual concurrent ranges, resumed missing segments, representation changes, byte equality and fallback. No interception of other apps, automatic APK installation, boot-started dataSync service, VPN or screen sharing. Retains V2.2.1 market fixes and all existing modules. Phone behavior and actual throughput require device testing; test signing may require reinstall."
