@@ -39,7 +39,7 @@ public final class DownloadActivity extends Activity{
   begin=new Button(this);begin.setText("開始／續傳下載");begin.setOnClickListener(v->start());root.addView(begin);
   pause=new Button(this);pause.setText("暫停下載");pause.setOnClickListener(v->DownloadService.pause(this));root.addView(pause);
   status=label("",15);root.addView(status);
-  root.addView(label("完成後儲存至 Downloads/BootCenter。中斷保留已完成且版本一致的分段；同一連結可續傳。單線模式須重頭下載。僅能下載公開 HTTPS 直接連結，不匯入其他 App 的登入狀態。最大 8 GiB，需足夠空間。背景服務受 Android 時限及省電設定限制。",14));
+  root.addView(label("完成後直接儲存至 Downloads。中斷保留已完成且版本一致的分段；同一連結可續傳。單線模式須重頭下載。僅能下載公開 HTTPS 直接連結，不匯入其他 App 的登入狀態。最大 8 GiB，需足夠空間。背景服務受 Android 時限及省電設定限制。",14));
   root.addView(label("其他 App：選擇分享下載連結 → 開機自啟動。必須由你確認開始，不能攔截其他 App 的私人下載。重開機不自動啟動下載服務；可回來續傳。不使用 VPN 或螢幕共享。",14));
   Button back=new Button(this);back.setText("返回管理中心");back.setOnClickListener(v->finish());root.addView(back);
  }

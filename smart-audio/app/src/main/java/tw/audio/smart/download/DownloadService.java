@@ -69,7 +69,7 @@ public final class DownloadService extends Service {
    ContentValues v=new ContentValues();
    v.put(MediaStore.MediaColumns.DISPLAY_NAME,name);
    v.put(MediaStore.MediaColumns.MIME_TYPE,"application/octet-stream");
-   v.put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/BootCenter");
+   v.put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS);
    v.put(MediaStore.MediaColumns.IS_PENDING,1);
    pending=getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,v);
    if(pending==null)throw new IOException("Cannot create Downloads item");
@@ -83,7 +83,7 @@ public final class DownloadService extends Service {
    ContentValues ready=new ContentValues();ready.put(MediaStore.MediaColumns.IS_PENDING,0);
    if(getContentResolver().update(pending,ready,null,null)!=1)throw new IOException("Cannot publish file");
    published=true;try{task.discard();}catch(IOException ignored){}
-   finish="完成：Downloads/BootCenter/"+name+"\nSHA-256："+actual+(sha==null||sha.isEmpty()?"（未提供預期值）":"（符合預期值）");
+   finish="完成：Downloads/"+name+"\nSHA-256："+actual+(sha==null||sha.isEmpty()?"（未提供預期值）":"（符合預期值）");
   }catch(RangeDownload.Cancelled e){finish="已暫停；重新開啟同一連結可續傳已完成分段";}
   catch(Exception e){finish=ending?"下載已中斷；可重新續傳":"下載未完成："+e.getClass().getSimpleName()+"；可重新嘗試同一連結"+(e instanceof IOException&&"SHA-256 mismatch".equals(e.getMessage())?"（SHA-256 不符）":"");}
   finally{
