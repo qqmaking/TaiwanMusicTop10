@@ -1,0 +1,50 @@
+name: Artifact quota cleanup 2026-12-09
+on:
+  push:
+    branches: ['maintenance/artifact-quota-20261209']
+    paths: ['.github/workflows/artifact-quota-cleanup.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: artifact-quota-cleanup-20261209
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Delete only audited obsolete artifact IDs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" | jq -s '[.[].artifacts[]]' > "$RUNNER_TEMP/artifacts.json"
+          count=0
+          bytes=0
+          while IFS=$'\t' read -r id name size; do
+            if jq -e --argjson id "$id" --arg name "$name" --argjson size "$size" 'any(.[]; .id == $id and .name == $name and .size_in_bytes == $size and .expired == false)' "$RUNNER_TEMP/artifacts.json" >/dev/null; then
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" --silent
+              count=$((count+1))
+              bytes=$((bytes+size))
+              echo "Deleted confirmed obsolete artifact $id $name ($size bytes)"
+            else
+              echo "Skipped absent or changed artifact $id $name"
+            fi
+          done <<'ARTIFACTS'
+          15967202987	Boot-Center	161520
+          15966746535	Boot-Center	146420
+          15966049112	Boot-Center	65971
+          15579630896	TaiwanMusicTop10-integrated	28236587
+          15578150897	TaiwanMusicTop10-integrated	28233348
+          15577172707	TaiwanMusicTop10-integrated	28230193
+          15574493280	TaiwanMusicTop10-integrated	28228890
+          15572628766	TaiwanMusicTop10-integrated	28227124
+          15920794895	AI-Smart-Audio	8510831
+          15921644063	AI-Smart-Audio	8510582
+          15921322354	AI-Smart-Audio	8500098
+          15917490831	AI-Smart-Audio	8493908
+          ARTIFACTS
+          printf 'Deleted %s obsolete artifacts; freed %s bytes.\n' "$count" "$bytes" | tee -a "$GITHUB_STEP_SUMMARY"
