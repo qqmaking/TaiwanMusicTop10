@@ -1,9 +1,9 @@
-package tw.qqmaking.indexcapsule;
+package tw.audio.smart.network;
 import java.util.*;
 import java.util.concurrent.*;
 /** Bounded independent requests; never wait indefinitely for a failed source. */
 final class FetchBatch {
- private static final ThreadPoolExecutor POOL=new ThreadPoolExecutor(4,4,20,TimeUnit.SECONDS,new ArrayBlockingQueue<>(8),r->{Thread t=new Thread(r,"Market-source");t.setDaemon(true);return t;});
+ private static final ThreadPoolExecutor POOL=new ThreadPoolExecutor(4,4,20,TimeUnit.SECONDS,new ArrayBlockingQueue<>(8),r->{Thread t=new Thread(r,"Network-check");t.setDaemon(true);return t;});
  static { POOL.allowCoreThreadTimeOut(true); }
  private static final class Pair<T>{final String key;final T value;Pair(String k,T v){key=k;value=v;}}
  static <T> Map<String,T> run(Map<String,Callable<T>> tasks,long budgetMs){
