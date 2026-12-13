@@ -12,6 +12,7 @@ final class EffectController {
  private final HashSet<Integer> refused=new HashSet<>();
  private final boolean allowGlobal;
  private AcousticDsp.Profile desired=AcousticDsp.ORIGINAL;
+ private int speaker=SpeakerPolicy.LEGACY,strength=100;
  private boolean globalRefused=false;
  private String status="尚未偵測支援的音訊工作階段";
  EffectController(boolean allowGlobal){this.allowGlobal=allowGlobal;}
@@ -27,6 +28,7 @@ final class EffectController {
  void close(int id){sessions.remove(id);refused.remove(id);release(id);}
  void retryUnavailable(){globalRefused=false;refused.clear();}
  void set(AcousticDsp.Profile p){desired=p;tick();}
+ void set(AcousticDsp.Profile p,int speaker,int strength){this.speaker=speaker;this.strength=SpeakerPolicy.strength(strength);desired=p;tick();}
  private void release(int id){Owned e=effects.remove(id);if(e!=null)e.close();}
  private void releaseAll(){for(Integer id:new ArrayList<>(effects.keySet()))release(id);}
  private boolean attach(int id){
@@ -69,7 +71,7 @@ final class EffectController {
     short[] range=e.eq.getBandLevelRange();
     boolean readback=true;
     for(short i=0;i<e.original.length;i++){
-     int goal=Math.max(range[0],Math.min(Math.min(0,range[1]),ScenePolicy.bandRange(desired,e.hz[i],e.low[i],e.high[i])));
+     int goal=Math.max(range[0],Math.min(Math.min(0,range[1]),SpeakerPolicy.target(desired,speaker,strength,e.hz[i],e.low[i],e.high[i])));
      int current=e.eq.getBandLevel(i);
      int next=Math.min(0,current+Math.max(-60,Math.min(60,goal-current)));
      if(current!=next)e.eq.setBandLevel(i,(short)next);

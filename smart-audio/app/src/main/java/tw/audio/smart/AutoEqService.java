@@ -64,7 +64,7 @@ public final class AutoEqService extends Service {
   channel(this);
   PendingIntent open=PendingIntent.getActivity(this,30,new Intent(this,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
   PendingIntent end=PendingIntent.getService(this,31,new Intent(this,AutoEqService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-  return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("AI Smart Audio・自啟動")
+  return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("Speaker Studio・自啟動")
    .setContentText("免螢幕共享智慧 EQ；視系統支援分析頻譜").setOngoing(true).setContentIntent(open)
    .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,"停止音效",end).build()).build();
  }
@@ -116,6 +116,19 @@ public final class AutoEqService extends Service {
   if(spectrum!=null)spectrum.restart();
   evaluate();
  }
+ /** Available devices are not a verified active playback route. If any external
+  *  media route is present, auto mode conservatively keeps the legacy curve. */
+ private boolean internalOnly(){
+  boolean speaker=false;
+  try{
+   for(AudioDeviceInfo device:manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)){
+    int t=device.getType();
+    if(t==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER||t==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE)speaker=true;
+    else if(t!=AudioDeviceInfo.TYPE_BUILTIN_EARPIECE&&t!=AudioDeviceInfo.TYPE_TELEPHONY)return false;
+   }
+  }catch(RuntimeException e){return false;}
+  return speaker;
+ }
  private void stopSpectrum(){if(spectrum!=null)spectrum.stop();spectrumStatus="頻譜分析暫停";levels="—";}
  private void dropController(){stopSpectrum();if(controller!=null){controller.shutdown();controller=null;}lastMode=-1;}
  private void evaluate(){
@@ -152,10 +165,13 @@ public final class AutoEqService extends Service {
    lastMode=-1;
   }
   // The mode may be unchanged while the measured spectrum and safe attenuation change.
-  controller.set(p);lastMode=p.mode;
+  int selected=AutoPreferences.prefs(this).getInt("speaker_profile",SpeakerPolicy.AUTO);
+  int tuning=SpeakerPolicy.resolve(selected,internalOnly());
+  int amount=AutoPreferences.prefs(this).getInt("speaker_strength",100);
+  controller.set(p,tuning,amount);lastMode=p.mode;
   status=dynamic?"免螢幕共享・心理聲學自適應 EQ":"免螢幕共享・基礎 EQ／原音";
   scene=p.mode==7?"遊戲・頻譜 EQ":p.mode==6?"媒體・頻譜 EQ":p.mode==4?"遊戲・基礎 EQ":p.mode==5?"媒體・基礎 EQ":"原音";
-  effectStatus=controller.status();
+  effectStatus=controller.status()+"\n喇叭調校："+SpeakerPolicy.LABELS[tuning]+"・"+SpeakerPolicy.strength(amount)+"%";
  }
  @Override public void onDestroy(){
   destroying=true;main.removeCallbacks(tick);

@@ -42,7 +42,7 @@ public final class MainActivity extends Activity {
   scroll.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets x=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(x.left,x.top,x.right,x.bottom);}return insets;});
   setContentView(scroll);
   root.addView(label("開機自啟動管理中心",27,0xffe6f2f0));
-  root.addView(label("V3.0.0・網路與智慧音效・免 Root",14,0xff9cb9bb));
+  root.addView(label("V3.1.0・Speaker Studio・免 Root",14,0xff9cb9bb));
   Switch master=new Switch(this);master.setText("開機任務總開關");master.setTextColor(0xffe6f2f0);master.setChecked(BootPrefs.master(this));
   master.setOnCheckedChangeListener((v,c)->{
    BootPrefs.master(this,c);
@@ -68,7 +68,31 @@ public final class MainActivity extends Activity {
   });updateNetwork.run();
   root.addView(label("保留原網路選路與並行引擎，設定重開機後沿用。僅按下測試才向 Google 與 gstatic 的 HTTPS 204 端點發送請求；顯示實際 HTTP 回應耗時與系統估計頻寬，不是實測下載速度。只在 Android 已提供且允許時使用次要連線，不影響其他 App、VPN 或電信商頻寬。",13,0xff9cb9bb));
   root.addView(label("模組 06｜智慧音效",21,0xff65d6ba));
-  root.addView(label("心理聲學 DSP・31 標稱頻段分析・免螢幕共享",14,0xff9cb9bb));
+  root.addView(label("專業喇叭調校・心理聲學 DSP・31 標稱頻段分析",14,0xff9cb9bb));
+  root.addView(label("喇叭類型／調校強度",15,0xffe6f2f0));
+  Spinner profile=new Spinner(this);
+  ArrayAdapter<String> profileAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,SpeakerPolicy.LABELS);
+  profile.setAdapter(profileAdapter);
+  profile.setSelection(SpeakerPolicy.valid(AutoPreferences.prefs(this).getInt("speaker_profile",0)));
+  profile.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+   public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
+    AutoPreferences.prefs(MainActivity.this).edit().putInt("speaker_profile",position).apply();
+   }
+   public void onNothingSelected(AdapterView<?> parent){}
+  });root.addView(profile);
+  TextView strengthText=label("",13,0xff9cb9bb);root.addView(strengthText);
+  SeekBar strength=new SeekBar(this);strength.setMax(100);
+  int amount=SpeakerPolicy.strength(AutoPreferences.prefs(this).getInt("speaker_strength",100));
+  strength.setProgress(amount);strengthText.setText("喇叭調校強度："+amount+"%");
+  strength.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onProgressChanged(SeekBar bar,int value,boolean fromUser){
+    strengthText.setText("喇叭調校強度："+value+"%");
+    if(fromUser)AutoPreferences.prefs(MainActivity.this).edit().putInt("speaker_strength",value).apply();
+   }
+   public void onStartTrackingTouch(SeekBar b){}
+   public void onStopTrackingTouch(SeekBar b){}
+  });root.addView(strength);
+  root.addView(label("自動模式僅在沒有偵測到外接媒體裝置時使用手機喇叭曲線；外接聲路不明時保留原智慧 EQ。手選模式會套用至所有受控工作階段，換裝置請切回自動。調校僅衰減，不是實測校正、分音器或硬體保護。",13,0xff9cb9bb));
   capture=label("",16,0xffe6f2f0);mode=label("",25,0xff65d6ba);effect=label("",16,0xffe6f2f0);levels=label("",13,0xff9cb9bb);
   line(root,"頻譜分析狀態",capture);line(root,"自動情境",mode);line(root,"EQ 實際控制狀態",effect);line(root,"音訊分析",levels);
   global=new Switch(this);global.setText("嘗試全域 EQ（實驗性）");global.setTextColor(0xffe6f2f0);
