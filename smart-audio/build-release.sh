@@ -13,8 +13,9 @@ java -cp "$RUNNER_TEMP/audio-tests" tw.audio.smart.PerceptualSmokeTest
 java -cp "$RUNNER_TEMP/audio-tests" tw.audio.smart.BootPlanSmokeTest
 java -cp "$RUNNER_TEMP/audio-tests" tw.audio.smart.SpeakerSmokeTest
 NETWORK=app/src/main/java/tw/audio/smart/network
-javac -encoding UTF-8 -d "$RUNNER_TEMP/audio-tests" "$NETWORK/FetchBatch.java" "$NETWORK/RoutePolicy.java" tests/NetworkSmokeTest.java
+javac -encoding UTF-8 -d "$RUNNER_TEMP/audio-tests" "$NETWORK/FetchBatch.java" "$NETWORK/RoutePolicy.java" "$NETWORK/RescuePolicy.java" tests/NetworkSmokeTest.java tests/WifiRescueSmokeTest.java
 java -cp "$RUNNER_TEMP/audio-tests" tw.audio.smart.network.NetworkSmokeTest
+java -cp "$RUNNER_TEMP/audio-tests" tw.audio.smart.network.WifiRescueSmokeTest
 gradle --no-daemon :app:clean :app:assembleRelease --stacktrace
 SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 TOOL="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
@@ -23,13 +24,13 @@ if [[ -n "${SMART_AUDIO_KEYSTORE_B64:-}" && -n "${SMART_AUDIO_STORE_PASSWORD:-}"
  printf '%s' "$SMART_AUDIO_KEYSTORE_B64" | base64 --decode > "$TMP/key.p12"
  ALIAS="${SMART_AUDIO_KEY_ALIAS:-smartaudio}"
  export SMART_AUDIO_KEY_PASSWORD="${SMART_AUDIO_KEY_PASSWORD:-$SMART_AUDIO_STORE_PASSWORD}"
- APK=dist/BootCenter-3.1.0.apk
+ APK=dist/BootCenter-3.2.0.apk
 else
  ALIAS=smartaudio-test
  export SMART_AUDIO_STORE_PASSWORD="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
  export SMART_AUDIO_KEY_PASSWORD="$SMART_AUDIO_STORE_PASSWORD"
  keytool -genkeypair -keystore "$TMP/key.p12" -storetype PKCS12 -storepass:env SMART_AUDIO_STORE_PASSWORD -keypass:env SMART_AUDIO_KEY_PASSWORD -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=AI Smart Audio Test,C=TW'
- APK=dist/BootCenter-3.1.0-test.apk
+ APK=dist/BootCenter-3.2.0-test.apk
 fi
 "$TOOL/zipalign" -f -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk "$TMP/aligned.apk"
 "$TOOL/apksigner" sign --ks "$TMP/key.p12" --ks-key-alias "$ALIAS" --ks-pass env:SMART_AUDIO_STORE_PASSWORD --key-pass env:SMART_AUDIO_KEY_PASSWORD --out "$APK" "$TMP/aligned.apk"
@@ -42,6 +43,6 @@ grep -q "tw.audio.smart.AutoEqService\|.AutoEqService" "$TMP/manifest.txt"
 grep -q "FOREGROUND_SERVICE_SPECIAL_USE" "$TMP/manifest.txt"
 grep -q "BOOT_COMPLETED" "$TMP/manifest.txt"
 python3 verify_no_sharing.py apk "$APK" "$TMP/manifest.txt"
-tar -czf dist/BootCenter-3.1.0-source.tar.gz settings.gradle build.gradle gradle.properties verify_no_sharing.py build-release.sh AutoSmokeTest.java SpectrumSmokeTest.java LoudnessSmokeTest.java PerceptualSmokeTest.java BootPlanSmokeTest.java SpeakerSmokeTest.java README.md tests app/build.gradle app/src
+tar -czf dist/BootCenter-3.2.0-source.tar.gz settings.gradle build.gradle gradle.properties verify_no_sharing.py build-release.sh AutoSmokeTest.java SpectrumSmokeTest.java LoudnessSmokeTest.java PerceptualSmokeTest.java BootPlanSmokeTest.java SpeakerSmokeTest.java README.md tests app/build.gradle app/src
 (cd dist; sha256sum *.apk *.tar.gz > SHA256SUMS.txt)
 echo "Boot Center signed APK verified: $APK"

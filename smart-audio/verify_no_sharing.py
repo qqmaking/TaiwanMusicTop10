@@ -5,7 +5,7 @@ mode=sys.argv[1]
 source_tokens=("android.media.projection","MediaProjection","createScreenCaptureIntent","AudioPlaybackCaptureConfiguration","AudioRecord","FOREGROUND_SERVICE_MEDIA_PROJECTION","mediaProjection","YamnetModel","SileroVadModel","onnxruntime","tensorflow.lite","tw.qqmaking.indexcapsule","AppShortcuts","TickerService","LockNewsWallpaper","DownloadService","DownloadActivity","RangeDownload","TYPE_APPLICATION_OVERLAY","bindProcessToNetwork(","requestNetwork(","VpnService","setWifiEnabled(")
 dex_tokens=(b"Landroid/media/projection/",b"Landroid/media/AudioRecord;",b"Landroid/media/AudioPlaybackCaptureConfiguration;",b"createScreenCaptureIntent",b"FOREGROUND_SERVICE_MEDIA_PROJECTION",b"Ltw/audio/smart/AudioService;",b"YamnetModel",b"SileroVadModel",b"Lai/onnxruntime/",b"Lorg/tensorflow/lite/",b"Ltw/qqmaking/indexcapsule/",b"Ltw/audio/smart/download/",b"Ltw/audio/smart/AppShortcuts;",b"Landroid/net/VpnService;")
 forbidden=("FOREGROUND_SERVICE_MEDIA_PROJECTION","mediaProjection","tw.audio.smart.AudioService","QUERY_ALL_PACKAGES","PACKAGE_USAGE_STATS","SYSTEM_ALERT_WINDOW","FOREGROUND_SERVICE_DATA_SYNC","BIND_WALLPAPER","CHANGE_NETWORK_STATE","CHANGE_WIFI_STATE","BIND_VPN_SERVICE","TickerService","LockNewsWallpaper","DownloadService","DownloadActivity","android.intent.action.SEND")
-required={"android.permission."+x for x in ("RECORD_AUDIO","MODIFY_AUDIO_SETTINGS","FOREGROUND_SERVICE","FOREGROUND_SERVICE_SPECIAL_USE","POST_NOTIFICATIONS","RECEIVE_BOOT_COMPLETED","INTERNET","ACCESS_NETWORK_STATE")}
+required={"android.permission."+x for x in ("RECORD_AUDIO","MODIFY_AUDIO_SETTINGS","FOREGROUND_SERVICE","FOREGROUND_SERVICE_SPECIAL_USE","POST_NOTIFICATIONS","RECEIVE_BOOT_COMPLETED","INTERNET","ACCESS_NETWORK_STATE","WAKE_LOCK")}
 if mode=="source":
  root=pathlib.Path("app/src/main")
  for p in root.rglob("*"):
@@ -18,9 +18,9 @@ if mode=="source":
  ns="{http://schemas.android.com/apk/res/android}"
  m=ET.parse(root/"AndroidManifest.xml").getroot();app=m.find("application")
  assert app is not None
- services=app.findall("service");assert len(services)==1
- assert services[0].get(ns+"name")==".AutoEqService"
- assert services[0].get(ns+"foregroundServiceType")=="specialUse" and services[0].get(ns+"exported")=="false"
+ services=app.findall("service");assert len(services)==2
+ assert {service.get(ns+"name") for service in services}=={".AutoEqService",".network.WifiRescueService"}
+ assert all(service.get(ns+"foregroundServiceType")=="specialUse" and service.get(ns+"exported")=="false" for service in services)
  assert [a.get(ns+"name") for a in app.findall("activity")]==[".MainActivity"]
  assert [r.get(ns+"name") for r in app.findall("receiver")]==[".BootReceiver"]
  assert m.find("queries") is None
@@ -33,7 +33,7 @@ if mode=="source":
  ui=(root/"java/tw/audio/smart/MainActivity.java").read_text()
  for module in ("04","06"):assert "模組 "+module+"｜" in ui,module
  for module in ("01","02","03","05"):assert "模組 "+module+"｜" not in ui,module
- print("Source audit: only modules 04 and 06, one EQ service, minimal permissions, no removed modules or screen sharing PASSED")
+ print("Source audit: only modules 04 and 06, EQ and Wi-Fi rescue services, minimal permissions, no removed modules or screen sharing PASSED")
 elif mode=="apk":
  with zipfile.ZipFile(sys.argv[2]) as z:
   names=z.namelist();dex=[n for n in names if n.startswith("classes") and n.endswith(".dex")]
@@ -46,9 +46,10 @@ elif mode=="apk":
    assert not n.lower().endswith((".onnx",".tflite",".pt",".apk")),("unused model or nested APK",n)
   assert any(b"Landroid/media/audiofx/Visualizer;" in z.read(n) for n in dex)
   assert any(b"Ltw/audio/smart/network/NetworkTuning;" in z.read(n) for n in dex)
+  assert any(b"Ltw/audio/smart/network/WifiRescueService;" in z.read(n) for n in dex)
  manifest=pathlib.Path(sys.argv[3]).read_text()
  for token in forbidden:assert token not in manifest,token
- for token in required|{"BOOT_COMPLETED","AutoEqService"}:assert token in manifest,token
+ for token in required|{"BOOT_COMPLETED","AutoEqService","WifiRescueService"}:assert token in manifest,token
  print("APK audit: removed modules, overlay, usage, download and screen-sharing APIs/permissions absent; ARM64-compatible Java/Dex PASSED")
 else:
  raise ValueError(mode)

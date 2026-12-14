@@ -9,6 +9,7 @@ import android.os.*;
 import android.view.*;
 import android.widget.*;
 import tw.audio.smart.network.NetworkTuning;
+import tw.audio.smart.network.WifiRescueService;
 
 public final class MainActivity extends Activity {
  private static final int NOTIFY=13,SPECTRUM=14;
@@ -24,7 +25,7 @@ public final class MainActivity extends Activity {
   capture.setText(active?AutoEqService.spectrumStatus:"未啟動");
   mode.setText(AutoEqService.scene);effect.setText(AutoEqService.effectStatus);levels.setText(AutoEqService.levels);
   autoStatus.setText(AutoEqService.status+(BootPrefs.master(MainActivity.this)&&AutoPreferences.enabled(MainActivity.this)&&!AutoPreferences.allowed(MainActivity.this)?"・暫停至下次啟動":""));
-  long now=SystemClock.elapsedRealtime();if(now-lastNetworkStatus>=2000){networkStatus.setText(NetworkTuning.status(MainActivity.this));lastNetworkStatus=now;}
+  long now=SystemClock.elapsedRealtime();if(now-lastNetworkStatus>=2000){networkStatus.setText(NetworkTuning.status(MainActivity.this)+"\n智慧急救："+WifiRescueService.status(MainActivity.this));lastNetworkStatus=now;}
   networkTest.setEnabled(!NetworkTuning.testing());
   start.setEnabled(!permissionPending);stop.setEnabled(active||AutoPreferences.allowed(MainActivity.this));spectrum.setEnabled(!permissionPending);
   main.postDelayed(this,500);
@@ -42,23 +43,29 @@ public final class MainActivity extends Activity {
   scroll.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets x=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(x.left,x.top,x.right,x.bottom);}return insets;});
   setContentView(scroll);
   root.addView(label("開機自啟動管理中心",27,0xffe6f2f0));
-  root.addView(label("V3.1.0・Speaker Studio・免 Root",14,0xff9cb9bb));
+  root.addView(label("V3.2.0・Wi-Fi 智慧急救・免 Root",14,0xff9cb9bb));
   Switch master=new Switch(this);master.setText("開機任務總開關");master.setTextColor(0xffe6f2f0);master.setChecked(BootPrefs.master(this));
   master.setOnCheckedChangeListener((v,c)->{
-   BootPrefs.master(this,c);
+   BootPrefs.master(this,c);WifiRescueService.sync(this);
    if(!AutoPreferences.allowed(this))AutoEqService.stop(this);
    else if(c&&!AutoEqService.running)startAuto();
   });root.addView(master);
-  root.addView(label("開機解鎖後依設定啟動智慧音效；網路設定自動沿用，連線測試需手動執行。手動音效不受總開關限制。",13,0xff9cb9bb));
+  root.addView(label("開機解鎖後依設定啟動智慧音效及 Wi-Fi 智慧急救；手動音效不受總開關限制。",13,0xff9cb9bb));
   root.addView(label("模組 04｜網路極速模式",21,0xff65d6ba));
   Switch fast=new Switch(this);fast.setText("極速並行連線測試（預設開啟）");fast.setTextColor(0xffe6f2f0);fast.setChecked(NetworkTuning.fast());root.addView(fast);
   Switch multi=new Switch(this);multi.setText("使用已連線的次要網路（選配）");multi.setTextColor(0xffe6f2f0);multi.setChecked(NetworkTuning.multi());root.addView(multi);
   Switch metered=new Switch(this);metered.setText("允許額外計量網路（可能增加行動數據費用）");metered.setTextColor(0xffe6f2f0);metered.setChecked(NetworkTuning.metered());root.addView(metered);
+  Switch rescue=new Switch(this);rescue.setText("Wi-Fi 驚嘆號智慧急救／開機自啟動");rescue.setTextColor(0xffe6f2f0);rescue.setChecked(WifiRescueService.enabled(this));
+  rescue.setOnCheckedChangeListener((v,c)->{
+   WifiRescueService.enabled(this,c);WifiRescueService.sync(this);
+   if(c)notifyPermission();
+  });root.addView(rescue);
+  root.addView(label("開啟後背景監測 Wi-Fi 未通過系統網路驗證。異常持續 5 秒才短暫請求低延遲模式及在原 Wi-Fi 執行 HTTPS 204 檢測；恢復穩定 30 秒、單次 60 秒上限或條件不符即釋放。每次異常最多三輪，間隔冷卻。正常時被動監測。弱訊號避免鎖定影響漫遊，不強制切換行動網路或修改 DNS。Android 16 低延遲鎖受前景、亮屏與硬體限制，不提高天線靈敏度。",13,0xff9cb9bb));
   networkTest=new Button(this);networkTest.setText("測試網路連線");networkTest.setOnClickListener(v->{NetworkTuning.test(this);networkTest.setEnabled(false);});root.addView(networkTest);
   networkStatus=label("",14,0xff9cb9bb);root.addView(networkStatus);
   Runnable updateNetwork=()->{
    multi.setEnabled(fast.isChecked());metered.setEnabled(fast.isChecked()&&multi.isChecked());
-   networkStatus.setText(NetworkTuning.status(this));lastNetworkStatus=SystemClock.elapsedRealtime();
+   networkStatus.setText(NetworkTuning.status(this)+"\n智慧急救："+WifiRescueService.status(this));lastNetworkStatus=SystemClock.elapsedRealtime();
   };
   fast.setOnCheckedChangeListener((v,c)->{NetworkTuning.configure(this,"fast",c);updateNetwork.run();});
   multi.setOnCheckedChangeListener((v,c)->{NetworkTuning.configure(this,"multi",c);updateNetwork.run();});
@@ -66,7 +73,7 @@ public final class MainActivity extends Activity {
    if(c){new AlertDialog.Builder(this).setTitle("額外計量網路").setMessage("僅允許本 App 在 Android 已提供並允許的次要計量連線執行手動連線測試，可能增加數據費用。").setPositiveButton("允許",(d,w)->{NetworkTuning.configure(this,"metered",true);updateNetwork.run();}).setNegativeButton("取消",(d,w)->metered.setChecked(false)).setOnCancelListener(d->metered.setChecked(false)).show();}
    else{NetworkTuning.configure(this,"metered",false);updateNetwork.run();}
   });updateNetwork.run();
-  root.addView(label("保留原網路選路與並行引擎，設定重開機後沿用。僅按下測試才向 Google 與 gstatic 的 HTTPS 204 端點發送請求；顯示實際 HTTP 回應耗時與系統估計頻寬，不是實測下載速度。只在 Android 已提供且允許時使用次要連線，不影響其他 App、VPN 或電信商頻寬。",13,0xff9cb9bb));
+  root.addView(label("保留原網路選路與並行引擎，設定重開機後沿用。手動測試或啟用智慧急救後的異常檢測才向 Google 與 gstatic 的 HTTPS 204 端點發送請求；顯示實際 HTTP 回應耗時與系統估計頻寬，不是實測下載速度。只在 Android 已提供且允許時使用次要連線，不影響其他 App、VPN 或電信商頻寬。",13,0xff9cb9bb));
   root.addView(label("模組 06｜智慧音效",21,0xff65d6ba));
   root.addView(label("專業喇叭調校・心理聲學 DSP・31 標稱頻段分析",14,0xff9cb9bb));
   root.addView(label("喇叭類型／調校強度",15,0xffe6f2f0));
@@ -146,6 +153,6 @@ public final class MainActivity extends Activity {
   if(AutoPreferences.allowed(this)){startAuto();notifyPermission();}
   if(!granted)Toast.makeText(this,"音訊權限未授予，僅使用基礎 EQ",Toast.LENGTH_LONG).show();
  }
- @Override protected void onStart(){super.onStart();if(AutoPreferences.allowed(this)&&!AutoEqService.running)startAuto();main.post(refresh);}
+ @Override protected void onStart(){super.onStart();WifiRescueService.sync(this);if(AutoPreferences.allowed(this)&&!AutoEqService.running)startAuto();main.post(refresh);}
  @Override protected void onStop(){main.removeCallbacks(refresh);super.onStop();}
 }

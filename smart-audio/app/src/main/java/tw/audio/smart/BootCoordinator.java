@@ -4,6 +4,7 @@ import android.content.Context;
 final class BootCoordinator {
  static void dispatch(Context c){
   AutoPreferences.newBoot(c);
+  tw.audio.smart.network.WifiRescueService.sync(c);
   if(!BootPlan.startAudio(BootPrefs.master(c),AutoPreferences.enabled(c)))return;
   BootPrefs.audio(c,"已提出智慧音效啟動請求");
   try{AutoEqService.startAtBoot(c);}
