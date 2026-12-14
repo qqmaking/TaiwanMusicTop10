@@ -29,7 +29,8 @@ public final class AdaptiveAudioProcessor extends BaseAudioProcessor {
  private final float[] samples=new float[AcousticDsp.WINDOW];
  private int count,resamplePhase,resampleCount,framesUntilCapture;
  private double resampleSum;
- private float[] lowState=new float[0],upperState=new float[0];
+ private float[] lowState=new float[0],upperState=new float[0],levelFrame=new float[0];
+ private TrackLoudness loudness;
  private float lowGain=1,midGain=1,highGain=1,volume=1,loCoeff,hiCoeff,smooth;
  public AdaptiveAudioProcessor(Context context){this.context=context.getApplicationContext();}
  public void newTrack(){epoch.incrementAndGet();}
@@ -41,14 +42,18 @@ public final class AdaptiveAudioProcessor extends BaseAudioProcessor {
   int channels=Math.max(0,Math.min(8,inputAudioFormat.channelCount));
   lowState=new float[channels];upperState=new float[channels];
   int rate=Math.max(16000,inputAudioFormat.sampleRate);
+  levelFrame=new float[channels];loudness=channels>0?new TrackLoudness(rate,channels):null;
   loCoeff=AcousticDsp.coefficient(rate,200);hiCoeff=AcousticDsp.coefficient(rate,4000);
   smooth=(float)(1-Math.exp(-1.0/(rate*.12)));
   lowGain=midGain=highGain=volume=1;
  }
- @Override protected void onReset(){newTrack();Arrays.fill(samples,0);count=0;resampleSum=0;resampleCount=0;lowState=new float[0];upperState=new float[0];}
+ @Override protected void onReset(){newTrack();Arrays.fill(samples,0);count=0;resampleSum=0;resampleCount=0;lowState=new float[0];upperState=new float[0];levelFrame=new float[0];loudness=null;}
  private void beginEpoch(long generation){
   renderEpoch=generation;count=resamplePhase=resampleCount=framesUntilCapture=0;resampleSum=0;
   Arrays.fill(samples,0);
+  Arrays.fill(lowState,0);Arrays.fill(upperState,0);
+  lowGain=midGain=highGain=volume=1;
+  if(loudness!=null)loudness.reset();
  }
  private void submit(long generation){
   if(modelFailed.get()||!busy.compareAndSet(false,true))return;
@@ -85,7 +90,7 @@ public final class AdaptiveAudioProcessor extends BaseAudioProcessor {
   int size=in.remaining();ByteBuffer out=replaceOutputBuffer(size).order(ByteOrder.nativeOrder());
   in.order(ByteOrder.nativeOrder());
   int channels=inputAudioFormat.channelCount,rate=inputAudioFormat.sampleRate;
-  if(channels<=0||lowState.length!=channels||rate<16000){copyRemaining(in,out);out.flip();return;}
+  if(channels<=0||lowState.length!=channels||loudness==null||levelFrame.length!=channels||rate<16000){copyRemaining(in,out);out.flip();return;}
   long generation=epoch.get();if(renderEpoch!=generation)beginEpoch(generation);
   Decision d=decision;AcousticDsp.Profile p=d.epoch==generation?d.profile:AcousticDsp.ORIGINAL;
   int frameBytes=channels*2;
@@ -99,13 +104,16 @@ public final class AdaptiveAudioProcessor extends BaseAudioProcessor {
     short raw=in.getShort();float x=raw/32768f;mono+=x;
     lowState[ch]+=loCoeff*(x-lowState[ch]);
     upperState[ch]+=hiCoeff*(x-upperState[ch]);
-    if(lowGain==1&&midGain==1&&highGain==1&&volume==1)out.putShort(raw);
+    if(lowGain==1&&midGain==1&&highGain==1&&volume==1)levelFrame[ch]=x;
     else{
      float lo=lowState[ch],mid=upperState[ch]-lo,hi=x-upperState[ch];
-     float y=(lo*lowGain+mid*midGain+hi*highGain)*volume;
-     out.putShort(AcousticDsp.pcm16(y));
+     levelFrame[ch]=(lo*lowGain+mid*midGain+hi*highGain)*volume;
     }
    }
+   // Level every song independently of the AI classification result.
+   // Measure after tonal DSP, so the old attenuation profile cannot fight leveling.
+   loudness.process(levelFrame);
+   for(int ch=0;ch<channels;ch++)out.putShort(AcousticDsp.pcm16(levelFrame[ch]));
    capture(mono/channels,rate,generation);
   }
   // Preserve any unexpected incomplete frame, never drop bytes.
