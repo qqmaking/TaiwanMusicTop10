@@ -75,23 +75,25 @@ public final class AdaptiveAudioProcessorTest {
   first.reset();second.reset();
  }
 
- @Test public void loudnessTrackTransitionAndPeakSafety()throws Exception{
+ @Test public void fixedTrackGainAndOriginalDynamics()throws Exception{
   AdaptiveAudioProcessor processor=create();
   // Avoid loading the Android TFLite model in this JVM test; leveling must
   // work even when model inference is unavailable.
   Field f=AdaptiveAudioProcessor.class.getDeclaredField("modelFailed");
   f.setAccessible(true);((java.util.concurrent.atomic.AtomicBoolean)f.get(processor)).set(true);
   processor.configure(format(16000,2));processor.flush();
-  double loud=renderTone(processor,.7,6);
-  processor.newTrack();
-  double quiet=renderTone(processor,.09,6);
-  assertTrue("independent track gains",Math.abs(20*Math.log10(loud/quiet))<1.2);
-  ByteBuffer peak=ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder());
-  peak.putShort((short)32767).putShort((short)16384).flip();
-  processor.queueInput(peak);ByteBuffer out=processor.getOutput().order(ByteOrder.nativeOrder());
-  int left=out.getShort(),right=out.getShort();
-  assertTrue(Math.abs(left)<=Math.ceil(TrackLoudness.CEILING*32768));
-  assertTrue(Math.abs(right-left*.5)<2);
+  // A known precomputed value is selected before the first PCM of the song.
+  processor.newTrack(.25f);
+  double loud=renderTone(processor,.7,2);
+  double softPassage=renderTone(processor,.07,2);
+  assertEquals(20.0,20*Math.log10(loud/softPassage),.1);
+  processor.newTrack(2.0f);
+  double quiet=renderTone(processor,.0875,2);
+  assertEquals(0.0,20*Math.log10(loud/quiet),.1);
+  processor.flush(); // seek/format pipeline flush must not lose selected gain.
+  assertEquals(0.0,20*Math.log10(quiet/renderTone(processor,.0875,2)),.1);
+  processor.newTrack(1f); // unavailable analysis: never use another track's gain.
+  assertEquals(6.0206,20*Math.log10(quiet/renderTone(processor,.0875,2)),.1);
   processor.reset();
  }
  private static double renderTone(AdaptiveAudioProcessor p,double amp,int seconds){
@@ -102,10 +104,8 @@ public final class AdaptiveAudioProcessorTest {
    b.flip();p.queueInput(b);assertFalse(b.hasRemaining());
    ByteBuffer out=p.getOutput().order(ByteOrder.nativeOrder());assertEquals(160*4,out.remaining());
    while(out.hasRemaining()){
-    short x=out.getShort(),y=out.getShort();
-    assertTrue(Math.abs((int)x)<=Math.ceil(TrackLoudness.CEILING*32768));
-    assertTrue(Math.abs(y-x*.5)<3);
-    if(k>=(seconds-1)*100){energy+=Math.pow(x/32768.0,2);count++;}
+    short x=out.getShort(),y=out.getShort();assertTrue(Math.abs(y-x*.5)<3);
+    energy+=Math.pow(x/32768.0,2);count++;
    }
   }
   return Math.sqrt(energy/count);

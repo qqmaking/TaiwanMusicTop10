@@ -10,7 +10,7 @@ java.mkdir(parents=True,exist_ok=True)
 for name in ("ChartJob.java",):
     src=own/"app/src/main/java/tw/music/top10"/name
     (java/name).write_text("/* SPDX-License-Identifier: GPL-3.0-or-later */\n"+src.read_text(),encoding="utf-8")
-for name in ("IntegratedChartActivity.java","Ui.java","ChartRegions.java","ChartRepository.java","ChartRefreshState.java","ChartParser.java","MusicAudioEffects.java","AutoSoundProfile.java","ChartCountries.java","WorldChampions.java","AcousticDsp.java","YamnetModel.java","AdaptiveAudioProcessor.java","AdaptiveRenderersFactory.java","TrackLoudness.java"):
+for name in ("IntegratedChartActivity.java","Ui.java","ChartRegions.java","ChartRepository.java","ChartRefreshState.java","ChartParser.java","MusicAudioEffects.java","AutoSoundProfile.java","ChartCountries.java","WorldChampions.java","AcousticDsp.java","YamnetModel.java","AdaptiveAudioProcessor.java","AdaptiveRenderersFactory.java","TrackLoudness.java","TrackPreflight.java"):
     shutil.copyfile(own/"integrated/src"/name,java/name)
 manifest=root/"app/src/main/AndroidManifest.xml"
 s=manifest.read_text()
@@ -49,8 +49,8 @@ def replace_once(src,old,new):
 s=replace_once(s,'applicationId = "org.schabi.newpipe"','applicationId = "tw.music.top10"')
 s=replace_once(s,'resValue("string", "app_name", "NewPipe")','resValue("string", "app_name", "台灣音樂 TOP 10")')
 s=replace_once(s,"minSdk = 21","minSdk = 26")
-s=replace_once(s,'versionName = "0.28.8"','versionName = "2.2.0"')
-s=replace_once(s,'versionCode = System.getProperty("versionCodeOverride")?.toInt() ?: 1013','versionCode = 14')
+s=replace_once(s,'versionName = "0.28.8"','versionName = "2.3.0"')
+s=replace_once(s,'versionCode = System.getProperty("versionCodeOverride")?.toInt() ?: 1013','versionCode = 15')
 # Build an unsigned release without R8 to simplify initial compatibility validation.
 s=replace_once(s,"isMinifyEnabled = true","isMinifyEnabled = false")
 s=replace_once(s,"isShrinkResources = true","isShrinkResources = false")
@@ -89,6 +89,17 @@ custom=root/"app/src/main/java/org/schabi/newpipe/player/helper/CustomRenderersF
 s=custom.read_text()
 s=replace_once(s,"extends DefaultRenderersFactory {","extends tw.music.top10.AdaptiveRenderersFactory {")
 custom.write_text(s,encoding="utf-8")
+# Analyze the selected direct audio source before returning the playback media source.
+# The pinned upstream PlayQueueItem resolves on Schedulers.io().
+resolver=root/"app/src/main/java/org/schabi/newpipe/player/resolver/PlaybackResolver.java"
+s=resolver.read_text()
+needle="        if (streamInfo.getService() == ServiceList.YouTube) {"
+replacement="""        if (stream instanceof AudioStream) {
+            tw.music.top10.TrackPreflight.prepare(streamInfo, (AudioStream) stream, cacheKey);
+        }
+        if (streamInfo.getService() == ServiceList.YouTube) {"""
+s=replace_once(s,needle,replacement)
+resolver.write_text(s,encoding="utf-8")
 # Download and validate the model before archiving the corresponding modified source.
 subprocess.run([sys.executable,str(own/"integrated/prepare_model.py"),str(root)],check=True)
 
