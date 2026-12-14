@@ -5,6 +5,25 @@ UP="$OWN/upstream"
 OUT="$OWN/integrated-dist"
 SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 mkdir -p "$OUT"
+# Only retry transient dependency fetch failures, once with backoff. Never retry
+# a deterministic compiler/test/integrity failure or change dependency sources.
+gradle_with_retry() {
+  local log rc delay
+  log="$(mktemp)"
+  if "$@" 2>&1 | tee "$log"; then rm -f "$log"; return 0; else rc=${PIPESTATUS[0]}; fi
+  if grep -Eiq 'dependency verification failed|checksum mismatch|signature verification failed|tests? (failed|failing)|compilation failed|error:|FAILURE:.*test' "$log"; then
+    rm -f "$log"; return "$((rc == 0 ? 1 : rc))"
+  fi
+  if ! grep -Eiq 'Could not (resolve|get resource|GET|HEAD|download)|Could not resolve all' "$log" ||
+     ! grep -Eiq 'status code (429|502|503|504)|HTTP[^[:alnum:]]*(429|502|503|504)|Too Many Requests' "$log"; then
+    rm -f "$log"; return "$((rc == 0 ? 1 : rc))"
+  fi
+  rm -f "$log"
+  delay=$((120 + RANDOM % 31))
+  echo "Transient dependency HTTP failure; one retry after ${delay}s using the same Gradle cache."
+  sleep "$delay"
+  "$@"
+}
 # Test rank validation before invoking the upstream build.
 mkdir -p "$RUNNER_TEMP/chart-smoke"
 javac -encoding UTF-8 -d "$RUNNER_TEMP/chart-smoke" "$OWN/integrated/src/ChartParser.java" "$OWN/tools/ParserSmokeTest.java" "$OWN/integrated/PlayableSmokeTest.java"
@@ -30,7 +49,7 @@ python3 "$OWN/integrated/apply_overlay.py" "$UP" "$OWN"
   git -c user.name="Taiwan Music build" -c user.email="build@example.invalid" commit -m "Integrate Taiwan daily chart and background playback"
   git archive --format=tar.gz --prefix=TaiwanMusicTop10-2.3.0/ -o "$OUT/TaiwanMusicTop10-2.3.0-source.tar.gz" HEAD
   # Real ExoPlayer library regression tests, mandatory before signing/publication.
-  bash gradlew --no-daemon :app:testReleaseUnitTest --tests tw.music.top10.AdaptiveAudioProcessorTest :app:assembleRelease --stacktrace
+  gradle_with_retry bash gradlew --no-daemon :app:testReleaseUnitTest --tests tw.music.top10.AdaptiveAudioProcessorTest :app:assembleRelease --stacktrace
   python3 - <<'PYTEST'
 import pathlib, xml.etree.ElementTree as ET
 reports=list(pathlib.Path("app/build/test-results/testReleaseUnitTest").glob("TEST-tw.music.top10.AdaptiveAudioProcessorTest.xml"))
