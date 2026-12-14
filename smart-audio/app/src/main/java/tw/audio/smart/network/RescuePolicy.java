@@ -26,9 +26,23 @@ public final class RescuePolicy {
   if(attempts>=MAX_ATTEMPTS||now<next||now-bad<DEBOUNCE)return false;
   started=now;attempts++;return true;
  }
+ /** Next monotonic deadline; no recurring 2-second polling on stable networks. */
+ public long nextDelay(long now,State state){
+  if(state==State.EXCLUDED)return -1;
+  if(state==State.HEALTHY){
+   if(attempts==0||good<0)return -1;
+   long deadline=good+STABLE;
+   if(active())deadline=Math.min(deadline,started+MAX_BURST);
+   return Math.max(1,deadline-now);
+  }
+  if(active())return Math.max(1,started+MAX_BURST-now);
+  if(attempts>=MAX_ATTEMPTS||bad<0)return -1;
+  return Math.max(1,Math.max(bad+DEBOUNCE,next)-now);
+ }
  public boolean pending(State state){return active()||(state==State.UNVALIDATED&&attempts<MAX_ATTEMPTS)||(state==State.HEALTHY&&attempts>0);}
- public static boolean mayRequestLock(boolean interactive,int rssi){
-  // A weak AP may need roaming; the latency lock can suppress scans.
-  return interactive&&(rssi<-110||rssi>0||rssi>=-78);
+ public static boolean validRssi(int rssi){return rssi>=-110&&rssi<0;}
+ public static boolean mayRequestLock(boolean interactive,int rssi,boolean alreadyHeld){
+  // Unknown/weak signal favors system roaming; hysteresis avoids repeated lock changes.
+  return interactive&&validRssi(rssi)&&rssi>=(alreadyHeld?-78:-72);
  }
 }

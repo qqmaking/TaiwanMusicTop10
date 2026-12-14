@@ -5,6 +5,7 @@ import android.app.*;
 import android.content.*;
 import android.net.*;
 import android.net.wifi.WifiManager;
+import android.net.wifi.WifiInfo;
 import android.os.*;
 import java.net.*;
 import java.util.*;
@@ -25,10 +26,11 @@ public final class WifiRescueService extends Service {
  private WifiManager.WifiLock lock;
  private Network selected;
  private ConnectivityManager.NetworkCallback wifiCallback,defaultCallback;
- private boolean alive,screenRegistered,probing;
+ private volatile boolean alive;
+ private boolean screenRegistered,probing,excluded;
  private long lastProbe=-120000;
- private int generation;
- private String probeText="";
+ private volatile int generation;
+ private String repairText="";
  private final Runnable tick=this::evaluate;
  private final BroadcastReceiver screen=new BroadcastReceiver(){
   @Override public void onReceive(Context c,Intent i){evaluate();}
@@ -46,11 +48,11 @@ public final class WifiRescueService extends Service {
  @Override public IBinder onBind(Intent i){return null;}
  private Notification notification(String text){
   NotificationManager nm=getSystemService(NotificationManager.class);
-  nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Wi-Fi 智慧急救",NotificationManager.IMPORTANCE_LOW));
+  nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Wi-Fi 智慧守護",NotificationManager.IMPORTANCE_LOW));
   Intent i=getPackageManager().getLaunchIntentForPackage(getPackageName());
   PendingIntent pi=i==null?null:PendingIntent.getActivity(this,ID,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
   Notification.Builder b=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.stat_notify_sync)
-    .setContentTitle("Wi-Fi 智慧急救").setContentText(text).setOngoing(true).setOnlyAlertOnce(true);
+    .setContentTitle("Wi-Fi 智慧守護").setContentText(text).setOngoing(true).setOnlyAlertOnce(true);
   if(pi!=null)b.setContentIntent(pi);
   return b.build();
  }
@@ -129,35 +131,40 @@ public final class WifiRescueService extends Service {
   try{
    Network n=choose();
    if(!Objects.equals(n,selected)){
-    releaseLock();selected=n;policy.reset();generation++;probeText="";
+    releaseLock();selected=n;policy.reset();generation++;repairText="";excluded=false;
    }
    NetworkCapabilities c=n==null?null:cm.getNetworkCapabilities(n);
-   String reason=n==null?"等待 Wi-Fi／多重連線不猜測":cap(c,NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)?"需登入 Wi-Fi，不嘗試強化":!safeDefault()?"系統路由、VPN、代理或省流限制":!eligible(c)||blocked.contains(n)?"網路受限／計量，不主動檢測":"";
+   String reason=n==null?"等待 Wi-Fi／多重連線不猜測":cap(c,NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)?"需登入 Wi-Fi，不嘗試強化":!safeDefault()?"系統路由、VPN、代理或省流限制":!eligible(c)||blocked.contains(n)?"網路受限／計量，交由系統":"";
    if(!reason.isEmpty()){
-    if(policy.active())generation++;
+    if(!excluded){generation++;excluded=true;}
     policy.step(SystemClock.elapsedRealtime(),RescuePolicy.State.EXCLUDED);
-    releaseLock();publish(reason);return;
+    releaseLock();repairText="";publish(reason);return;
    }
+   excluded=false;
    boolean healthy=cap(c,NetworkCapabilities.NET_CAPABILITY_VALIDATED);
    long now=SystemClock.elapsedRealtime();
    RescuePolicy.State state=healthy?RescuePolicy.State.HEALTHY:RescuePolicy.State.UNVALIDATED;
-   if(policy.step(now,state)&&!probing&&now-lastProbe>=RescuePolicy.COOLDOWN){
-    lastProbe=now;probeText="檢測中";probe(n,generation);
+   if(policy.step(now,state)&&!blocked.contains(n)&&!probing&&now-lastProbe>=RescuePolicy.COOLDOWN){
+    lastProbe=now;repairText="正在確認修復條件";probe(n,generation);
    }
    int rssi=c.getSignalStrength();
-   String signal=rssi>=-110&&rssi<0?"・"+rssi+" dBm":"";
+   if(!RescuePolicy.validRssi(rssi)&&c.getTransportInfo() instanceof WifiInfo)
+    rssi=((WifiInfo)c.getTransportInfo()).getRssi();
+   boolean weak=RescuePolicy.validRssi(rssi)&&rssi<-78;
    PowerManager pm=getSystemService(PowerManager.class);
-   boolean held=requestLock(policy.active()&&RescuePolicy.mayRequestLock(pm!=null&&pm.isInteractive(),rssi));
-   String phase=healthy?(policy.active()?"已恢復・觀察穩定性":"正常・被動監測"):
-     policy.active()?(held?"未驗證・已請求低延遲模式":"未驗證・受條件限制，僅診斷"):
-     policy.attempts()>=RescuePolicy.MAX_ATTEMPTS?"未驗證・已達急救上限":"未驗證・等待／冷卻";
-   publish(phase+signal+(probeText.isEmpty()?"":"・"+probeText));
-   if(policy.pending(state))main.postDelayed(tick,2000);
+   boolean held=requestLock(!healthy&&policy.active()&&RescuePolicy.mayRequestLock(pm!=null&&pm.isInteractive(),rssi,lock!=null&&lock.isHeld()));
+   if(healthy)repairText="";
+   String phase=healthy?(policy.attempts()>0?"網路已恢復・穩定觀察":weak?"網路正常・訊號偏弱，保留系統漫遊":"網路正常・自動守護"):
+     policy.active()?(held?"自動急救・已請求低延遲":weak?"自動急救・弱訊號，保留系統漫遊":"自動急救・由系統處理連線"):
+     policy.attempts()>=RescuePolicy.MAX_ATTEMPTS?"持續異常・交由系統連線管理":"網路異常・等待／冷卻";
+   publish(phase+(repairText.isEmpty()?"":"・"+repairText));
+   long delay=policy.nextDelay(now,state);
+   if(delay>=0)main.postDelayed(tick,delay);
   }catch(RuntimeException e){releaseLock();publish("監測受限："+e.getClass().getSimpleName());main.postDelayed(tick,30000);}
  }
- private boolean probeAllowed(Network n){
+ private boolean probeAllowed(Network n,int token){
   try{
-   return allowed(this)&&safeDefault()&&eligible(cm.getNetworkCapabilities(n))
+   return alive&&token==generation&&allowed(this)&&safeDefault()&&eligible(cm.getNetworkCapabilities(n))
     &&!cap(cm.getNetworkCapabilities(n),NetworkCapabilities.NET_CAPABILITY_VALIDATED);
   }catch(RuntimeException e){return false;}
  }
@@ -167,7 +174,7 @@ public final class WifiRescueService extends Service {
    conn=(HttpURLConnection)n.openConnection(new URL(url));
    conn.setInstanceFollowRedirects(false);conn.setUseCaches(false);
    conn.setConnectTimeout(2500);conn.setReadTimeout(3000);
-   conn.setRequestProperty("User-Agent","BootCenter-WiFiCheck/3.2");
+   conn.setRequestProperty("User-Agent","BootCenter-WiFiRescue/3.3");
    return conn.getResponseCode()==204?"204":"非 204 回應";
   }catch(Exception e){return e instanceof UnknownHostException?"DNS 解析未成功":"HTTPS 未成功";}
   finally{if(conn!=null)conn.disconnect();}
@@ -176,20 +183,20 @@ public final class WifiRescueService extends Service {
   probing=true;
   worker.execute(()->{
    String outcome="檢測條件變更";
-   if(probeAllowed(n)&&!Thread.currentThread().isInterrupted()){
+   if(probeAllowed(n,token)&&!Thread.currentThread().isInterrupted()){
     outcome=https204(n,"https://www.google.com/generate_204");
-    if(!outcome.equals("204")&&probeAllowed(n)&&!Thread.currentThread().isInterrupted())
+    if(!outcome.equals("204")&&probeAllowed(n,token)&&!Thread.currentThread().isInterrupted())
      outcome=https204(n,"https://connectivitycheck.gstatic.com/generate_204");
    }
    final String result=outcome;
    main.post(()->{
     probing=false;
     if(!alive||token!=generation||!Objects.equals(n,selected))return;
-    probeText=result;
+    repairText=result.equals("204")?"已確認原 Wi-Fi 可連線":"等待系統恢復";
     // Only a verified positive result warrants a hint; failure is not proof the entire Internet is down.
-    if(result.equals("204")&&probeAllowed(n)&&!blocked.contains(n)){
-     try{cm.reportNetworkConnectivity(n,true);probeText="HTTPS 204・已請求系統重驗";}
-     catch(RuntimeException e){probeText="HTTPS 204・系統重驗受限";}
+    if(result.equals("204")&&probeAllowed(n,token)&&!blocked.contains(n)){
+     try{cm.reportNetworkConnectivity(n,true);repairText="已請求系統恢復連線";}
+     catch(RuntimeException e){repairText="已確認連線・系統重新驗證受限";}
     }
     evaluate();
    });

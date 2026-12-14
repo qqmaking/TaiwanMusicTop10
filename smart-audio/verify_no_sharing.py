@@ -29,8 +29,12 @@ if mode=="source":
  for name in ("BootReceiver.java","BootCoordinator.java"):
   src=(root/"java/tw/audio/smart"/name).read_text()
   assert "startActivity(" not in src and "startActivities(" not in src,name
-  assert "NetworkTuning.test(" not in src,name
+  assert "NetworkTuning" not in src,name
  ui=(root/"java/tw/audio/smart/MainActivity.java").read_text()
+ for removed in ("NetworkTuning.java","FetchBatch.java","RoutePolicy.java"):
+  assert not (root/"java/tw/audio/smart/network"/removed).exists(),removed
+ for removed in ("NetworkTuning","networkTest","測試網路連線","極速並行連線測試","次要網路（選配）"):
+  assert removed not in ui,removed
  for module in ("04","06"):assert "模組 "+module+"｜" in ui,module
  for module in ("01","02","03","05"):assert "模組 "+module+"｜" not in ui,module
  print("Source audit: only modules 04 and 06, EQ and Wi-Fi rescue services, minimal permissions, no removed modules or screen sharing PASSED")
@@ -45,7 +49,8 @@ elif mode=="apk":
    assert not n.startswith("lib/"),("unexpected native library",n)
    assert not n.lower().endswith((".onnx",".tflite",".pt",".apk")),("unused model or nested APK",n)
   assert any(b"Landroid/media/audiofx/Visualizer;" in z.read(n) for n in dex)
-  assert any(b"Ltw/audio/smart/network/NetworkTuning;" in z.read(n) for n in dex)
+  for removed in (b"Ltw/audio/smart/network/NetworkTuning;",b"Ltw/audio/smart/network/FetchBatch;",b"Ltw/audio/smart/network/RoutePolicy;"):
+   assert all(removed not in z.read(n) for n in dex),removed
   assert any(b"Ltw/audio/smart/network/WifiRescueService;" in z.read(n) for n in dex)
  manifest=pathlib.Path(sys.argv[3]).read_text()
  for token in forbidden:assert token not in manifest,token
